@@ -85,19 +85,31 @@ export default async function DashboardPage() {
   return (
     <main className="mx-auto max-w-4xl space-y-6 p-6">
       <DashboardHeader userName={user.name} userRole={user.role} />
-      <div className="space-y-3 rounded-lg border bg-gray-50 p-6">
-        <h2 className="font-bold text-gray-800">Administrative & Reception Overview</h2>
+      <div className="space-y-4 rounded-lg border bg-gray-50 p-6">
+        <h2 className="font-bold text-gray-800">
+          Administrative &amp; Reception Overview
+        </h2>
         <p className="text-sm text-gray-600">
-          Manage clinic queues, walk-in registrations, and live waiting-room displays.
+          Manage clinic queues, walk-in registrations, doctor schedules, and fee collections.
         </p>
-        {(user.role === "RECEPTIONIST" || user.role === "CLINIC_ADMIN") && (
-          <Link
-            href="/reception"
-            className="inline-block rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
-          >
-            Open Reception Desk →
-          </Link>
-        )}
+        <div className="flex flex-wrap gap-3">
+          {(user.role === "RECEPTIONIST" || user.role === "CLINIC_ADMIN") && (
+            <Link
+              href="/reception"
+              className="inline-block rounded-lg bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
+            >
+              Open Reception Desk →
+            </Link>
+          )}
+          {(user.role === "CLINIC_ADMIN" || user.role === "SUPER_ADMIN") && (
+            <Link
+              href="/admin"
+              className="inline-block rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+            >
+              Open Clinic Admin Portal →
+            </Link>
+          )}
+        </div>
       </div>
     </main>
   );
