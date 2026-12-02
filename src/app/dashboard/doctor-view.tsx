@@ -18,12 +18,21 @@ export function DoctorView({ appointments }: { appointments: Appt[] }) {
           Today&apos;s Patient Schedule
         </h2>
 
-        <Link
-          href="/doctor/skin-ai"
-          className="rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
-        >
-          🔬 Skin-Lesion AI Screening
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/doctor/knowledge"
+            className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+          >
+            📚 Clinical Knowledge RAG
+          </Link>
+
+          <Link
+            href="/doctor/skin-ai"
+            className="rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+          >
+            🔬 Skin-Lesion AI Screening
+          </Link>
+        </div>
       </div>
 
       {appointments.length === 0 ? (

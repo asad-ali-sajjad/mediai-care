@@ -92,7 +92,7 @@ export default async function DashboardPage() {
         <p className="text-sm text-gray-600">
           Manage clinic queues, walk-in registrations, doctor schedules, and fee collections.
         </p>
-        <div className="flex flex-wrap gap-3">
+<div className="flex flex-wrap gap-3">
           {(user.role === "RECEPTIONIST" || user.role === "CLINIC_ADMIN") && (
             <Link
               href="/reception"
@@ -102,12 +102,20 @@ export default async function DashboardPage() {
             </Link>
           )}
           {(user.role === "CLINIC_ADMIN" || user.role === "SUPER_ADMIN") && (
-            <Link
-              href="/admin"
-              className="inline-block rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
-            >
-              Open Clinic Admin Portal →
-            </Link>
+            <>
+              <Link
+                href="/admin"
+                className="inline-block rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                Open Clinic Admin Portal →
+              </Link>
+              <Link
+                href="/doctor/knowledge"
+                className="inline-block rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+              >
+                📚 Manage Clinical RAG Protocols →
+              </Link>
+            </>
           )}
         </div>
       </div>
