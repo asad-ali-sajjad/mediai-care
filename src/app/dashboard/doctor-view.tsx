@@ -13,7 +13,18 @@ type Appt = {
 export function DoctorView({ appointments }: { appointments: Appt[] }) {
   return (
     <div className="space-y-6">
-      <h2 className="text-xl font-bold text-gray-900">Today&apos;s Patient Schedule</h2>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-xl font-bold text-gray-900">
+          Today&apos;s Patient Schedule
+        </h2>
+
+        <Link
+          href="/doctor/skin-ai"
+          className="rounded-lg border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100"
+        >
+          🔬 Skin-Lesion AI Screening
+        </Link>
+      </div>
 
       {appointments.length === 0 ? (
         <div className="rounded-lg border border-dashed p-8 text-center text-gray-500">

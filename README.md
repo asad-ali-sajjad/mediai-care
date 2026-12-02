@@ -1,6 +1,7 @@
 # 🩺 MediAI Care — Enterprise Multi-Clinic & Telemedicine Platform
 
-> **Status:** Phase 1 Complete — Dynamic Slot Calculation Engine, Appointment Service, Zod Guard Rails, & Dashboard UI Live
+> **Status:** Phases 0–5 Complete & Live on Vercel — Booking Core, Walk-In Queue, Notifications Outbox, Clinical Vault, & Explainable Skin-Lesion AI Deployed  
+> **Live App:** [mediai-care-gamma.vercel.app](https://mediai-care-gamma.vercel.app/)
 
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.0-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
@@ -9,60 +10,75 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
-MediAI Care is a multi-clinic appointment and decision-support healthcare platform designed for local medical centers. It transitions traditional clinic workflows (phone bookings, walk-in queues, doctor scheduling) into a scalable SaaS model, with seamless integration points for explainable skin-lesion AI screening and RAG health assistance.
+MediAI Care is a multi-clinic appointment, queue management, and clinical decision-support SaaS platform designed for modern medical centers. It unifies online patient bookings, atomic walk-in reception queues, idempotent WhatsApp/Email reminders, private signed-URL medical vaults, and explainable skin-lesion AI triage with mandatory clinician sign-off.
 
 ---
 
 ## 🌟 Overview & System Vision
 
-* **Multi-Tenancy from Day One:** Every clinic operates in complete data isolation via strict database-level tenant triggers and scoping rules (`clinicId`).
-* **Global Patient Portals:** Patients maintain one global identity account across clinics, while individual clinic records and visits remain strictly isolated.
-* **Fail-Safe Integrity:** Double-booking prevention, phone standardizations, append-only audit logging, and row-level security (RLS) are enforced directly inside PostgreSQL.
-* **Explainable AI Ready:** Prepared for low-latency FastAPI sidecars running PyTorch lesion screening and vector-based RAG assistants.
+* **Multi-Tenancy from Day One:** Every clinic operates in strict data isolation via PostgreSQL tenant triggers and application-level `clinicId` scoping.
+* **Global Patient Portals:** Patients maintain a single global identity across partner clinics while keeping clinic-specific medical records, visits, and documents isolated.
+* **Database-Hardened Integrity:** Double-booking prevention, E.164 phone standardization, append-only audit logs, and Row-Level Security (RLS) are enforced inside PostgreSQL.
+* **Human-in-the-Loop Clinical AI:** Skin-lesion screening combines image quality gates, Shannon-entropy abstention thresholds, and mandatory licensed doctor review—never replacing clinician diagnosis.
 
 ---
 
 ## 🏗️ Architecture & Technology Stack
 
-```
+```text
                        ┌──────────────────────────┐
-  Browser Clients ───► │  Next.js 15 (App Router) │
-  (Patients/Staff)     │  TypeScript + Tailwind   │
+  Browser Clients ───► │  Next.js 15 (App Router) │ ───► Resend / WhatsApp Cloud API
+  (Patients/Staff)     │  TypeScript + Tailwind   │ ───► Supabase Private Vault
                        └───┬──────────┬───────────┘
                            │          │
              ┌─────────────▼┐      ┌──▼────────────────┐
-             │ PostgreSQL   │      │ Auth.js (v5 Beta) │
-             │ (Supabase)   │      │ JWT + Bcryptjs    │
+             │ PostgreSQL   │      │ FastAPI AI Sidecar│
+             │ (Supabase)   │      │ ONNX + Grad-CAM   │
              └──────────────┘      └───────────────────┘
 ```
 
-| Component | Choice | Purpose |
+| Component | Technology | Purpose |
 |---|---|---|
-| **Framework** | Next.js 15 (App Router) | Full-stack React server components & server actions |
-| **Language** | TypeScript (Strict Mode) | End-to-end type safety and compile-time verification |
-| **Database** | PostgreSQL on Supabase | Relational engine with `pgvector` and trigram search support |
-| **ORM** | Prisma 6 | Type-safe query building and baseline migration management |
-| **Authentication** | Auth.js (NextAuth v5) | Stateless JWT sessions with Role-Based Access Control (RBAC) |
-| **Data Validation** | Zod | Unified schema validation across frontend and backend boundaries |
+| **Framework** | Next.js 15 (App Router) | Server Components, Server Actions, and dynamic route handlers |
+| **Language** | TypeScript (Strict Mode) | End-to-end compile-time type safety across UI, services, and DB |
+| **Database** | PostgreSQL (Supabase) | Multi-tenant relational storage with `pgvector` and `pg_trgm` |
+| **ORM** | Prisma 6 | Schema management, migrations, and type-safe transactions |
+| **Authentication** | Auth.js (NextAuth v5) | Stateless JWT sessions with Edge middleware RBAC protection |
+| **Validation** | Zod v4 | Runtime payload validation and automatic E.164 phone normalization |
+| **Storage & Alerts** | Supabase Storage + Outbox | Private signed-URL document vault & deduplicated WhatsApp/Email worker |
 
 ---
 
-## 🛡️ Completed Phase Milestones & System Architecture
+## 🛡️ Completed Phase Milestones (Phases 0–5)
 
-### 1. Phase 0: Database & Authentication Baseline
-* **Double-Booking Shield:** Partial unique index (`uniq_active_slot`) blocks overlapping appointments for active bookings at the database engine level.
-* **Tenant Isolation Wall:** A PostgreSQL trigger (`appt_tenant_guard`) automatically rejects any appointment linking a doctor or patient outside their designated clinic.
-* **Immutable Audit Trail:** Trigger-enforced append-only `AuditLog` table prevents `UPDATE` or `DELETE` operations on security records.
-* **Strict Format Enforcement:** Built-in `CHECK` constraints validate E.164 phone formats (`+923001234567`), lowercase emails, non-negative fees, and valid operating hours.
-* **Row-Level Security (RLS):** Enabled across all public database tables to block unauthorized REST API access via public Supabase keys.
-* **Robust Auth & RBAC:** Phone/email login with rate limiting, timing attack guards, lockouts, and middleware protection for protected routes.
+### 1. Phase 0: Foundation, Database Guards & RBAC Security
+* **Double-Booking Shield:** Partial unique index (`uniq_active_slot`) blocks overlapping active bookings directly inside PostgreSQL.
+* **Tenant Isolation Wall:** Trigger `appt_tenant_guard` rejects cross-clinic doctor/patient appointment mismatches.
+* **Immutable Audit Trail:** Append-only `AuditLog` table blocks `UPDATE` and `DELETE` operations on clinical and security events.
+* **Hardened Auth:** Email/phone dual login, brute-force account lockouts, timing-attack protection, and Edge middleware route guards.
 
-### 2. Phase 1: Booking Core Engine & Dashboard Workspaces
-* **Dynamic Slot Calculation (`src/lib/slots.ts`):** On-the-fly calculation of open times by evaluating timezone schedules, approved leaves, active bookings, and clinic minimum lead-time cutoffs.
-* **Zod Input Schema Guard (`src/lib/validators/booking.ts`):** Enforces static type safety for booking requests and cancellations before hitting PostgreSQL or Vercel build functions.
-* **Appointment Service Layer (`src/server/services/appointments.ts`):** Handles patient clinic-scoping provisioning, appointment state changes, and database double-booking error translation.
-* **Interactive Doctor Directory (`src/app/doctors`):** Specialist search interface with client-side slot selector and instant booking confirmation.
-* **Role-Tailored Dashboards (`src/app/dashboard`):** Real-time booking view with cancellation controls for patients and daily appointment queues for doctors.
+### 2. Phase 1: Booking Core Engine & Role Dashboards
+* **Dynamic Slot Engine (`src/lib/slots.ts`):** Calculates open appointment slots across clinic timezones, doctor schedules, approved leaves, and minimum booking lead times.
+* **Appointment Transactions (`src/server/services/appointments.ts`):** Auto-provisions clinic-scoped patient profiles and translates database conflict errors cleanly.
+* **Patient & Doctor Views (`/doctors`, `/dashboard`):** Interactive specialist slot picker, appointment cancellation workflow, and daily doctor schedules.
+
+### 3. Phase 2: Walk-In Queue & Reception Desk
+* **Atomic Token Generator (`src/server/services/queue.ts`):** Uses transactional `QueueCounter` upserts to issue sequential daily tokens per doctor without race conditions.
+* **Reception Workspace (`/reception`):** Front-desk walk-in registration and live status transitions (`BOOKED` → `CHECKED_IN` → `IN_PROGRESS` → `COMPLETED` / `NO_SHOW`).
+* **Public Waiting-Room Display (`/queue/[doctorId]`):** Auto-refreshing dark-mode TV screen with privacy-masked patient names (`"Hamza A."`).
+
+### 4. Phase 3: Transactional Notifications Outbox
+* **Multi-Channel Gateways (`src/lib/notifications/providers.ts`):** Adapters for Resend Email and Meta WhatsApp Cloud API with automatic sandbox fallback.
+* **Idempotent Outbox (`src/server/services/notifications.ts`):** Queues booking, cancellation, walk-in token, and room-call alerts using unique `dedupeKey` constraints and exponential backoff retries.
+* **Cron Worker (`/api/cron/notifications`):** Bearer-token protected endpoint that drains queued notifications in batches.
+
+### 5. Phase 4: Clinical Workspace & Private File Vault
+* **Private Object Storage (`src/lib/storage.ts`):** Computes SHA-256 checksums, uploads medical files to private buckets, and serves 5-minute expiring signed URLs via `/api/documents/[documentId]`.
+* **Doctor Consultation Room (`/doctor/consult/[appointmentId]`):** Records patient vitals, clinical notes, structured prescriptions, follow-up reminders, and prior visit history.
+
+### 6. Phase 5: Explainable Skin-Lesion AI Screening
+* **Calibrated Inference & Abstention (`src/lib/ai/skin-client.ts`):** Evaluates image quality gates, class probabilities, and Shannon entropy thresholds before assigning triage risk bands (`LOW_CONCERN`, `REVIEW_RECOMMENDED`, `URGENT_REVIEW`).
+* **Consent & Clinician Sign-Off (`/doctor/skin-ai`):** Logs explicit `ConsentRecord` entries and requires licensed doctors to sign off (`AGREE`, `OVERRIDE`, `IN_PERSON_EXAM`, `NEED_NEW_IMAGE`, `UNCERTAIN`).
 
 ---
 
@@ -70,108 +86,122 @@ MediAI Care is a multi-clinic appointment and decision-support healthcare platfo
 
 ```text
 mediai-care/
+├── ai-service/                  # Python FastAPI ML & RAG sidecar service
 ├── prisma/
 │   ├── migrations/
-│   │   ├── 0_init/              # Baseline PostgreSQL table definitions
-│   │   └── 1_db_guards/         # SQL triggers, indexes, and CHECK constraints
-│   ├── schema.prisma            # Master database datamodel (25 entities)
+│   │   ├── 0_init/              # Baseline PostgreSQL tables & extensions
+│   │   └── 1_db_guards/         # Custom SQL triggers, indexes, & CHECK constraints
+│   ├── schema.prisma            # Master multi-tenant data model
 │   └── seed.ts                  # Deterministic demo dataset generator
 ├── scripts/
-│   ├── generate-tree.js         # Repository structure visualizer script
-│   └── verify-db.ts             # Database guard automated verification runner
+│   ├── generate-tree.js         # Auto-generates STRUCTURE.md
+│   └── verify-db.ts             # Automated PostgreSQL security guard test suite
 ├── src/
 │   ├── app/
 │   │   ├── api/
-│   │   │   ├── auth/[...nextauth]/  # Auth.js API catch-all endpoint
-│   │   │   └── health/              # System ping & DB connectivity monitor
-│   │   ├── dashboard/           # Role-based workspace (Patient & Doctor views)
-│   │   ├── doctors/             # Public doctor search & interactive booking UI
-│   │   ├── forbidden/           # 403 Security exception view
-│   │   └── login/               # Interactive authentication interface
+│   │   │   ├── auth/[...nextauth]/         # Auth.js authentication handlers
+│   │   │   ├── cron/notifications/         # Secret-protected outbox worker
+│   │   │   ├── documents/[documentId]/     # Authorized signed-URL file proxy
+│   │   │   └── health/                     # System & DB connectivity check
+│   │   ├── dashboard/           # Role-tailored Patient, Doctor, & Staff portals
+│   │   ├── doctor/
+│   │   │   ├── consult/[appointmentId]/    # Vitals, SOAP notes, Rx, & vault upload
+│   │   │   └── skin-ai/                    # Explainable skin-lesion triage & review
+│   │   ├── doctors/             # Public specialist directory & slot booking UI
+│   │   ├── forbidden/           # 403 Unauthorized access page
+│   │   ├── login/               # Email/phone sign-in interface
+│   │   ├── queue/[doctorId]/    # Live auto-refreshing waiting room TV display
+│   │   └── reception/           # Front-desk walk-in registration & queue board
+│   ├── components/landing/      # Public landing page & interactive previews
 │   ├── lib/
-│   │   ├── db.ts                # PrismaClient singleton instance
-│   │   ├── phone.ts             # E.164 International phone normalizer
-│   │   ├── rbac.ts              # Route permission mapping
-│   │   ├── session.ts           # Server action permission validator
-│   │   ├── slots.ts             # Dynamic time slot calculation engine
-│   │   └── validators/
-│   │       └── booking.ts       # Zod schema validation rules
-│   ├── server/
-│   │   └── services/
-│   │       └── appointments.ts  # Core appointment business logic service
-│   ├── auth.config.ts           # Edge-compatible authentication rules
-│   ├── auth.ts                  # Node.js server authentication engine
-│   └── middleware.ts            # Route protection guardian
-├── docker-compose.yml           # Optional local PostgreSQL container config
-└── README.md                    # System architecture documentation
+│   │   ├── ai/skin-client.ts    # FastAPI bridge & calibrated sandbox inference
+│   │   ├── notifications/       # Email & WhatsApp delivery providers
+│   │   ├── validators/          # Zod v4 schemas (booking, queue, clinical, skin-ai)
+│   │   ├── db.ts                # PrismaClient singleton
+│   │   ├── phone.ts             # E.164 international phone normalizer
+│   │   ├── rbac.ts              # Role-based route permissions
+│   │   ├── session.ts           # Server-side actor & role enforcement
+│   │   ├── slots.ts             # Timezone-aware appointment slot engine
+│   │   └── storage.ts           # SHA-256 hashing & Supabase signed-URL client
+│   ├── server/services/         # Core domain services (appointments, queue, notifications, clinical, skin-ai)
+│   ├── auth.config.ts           # Edge-compatible auth configuration
+│   ├── auth.ts                  # Node.js Auth.js engine
+│   └── middleware.ts            # Edge route protection guardian
+└── README.md
 ```
 
 ---
 
 ## 🚦 Getting Started & Local Setup
 
-### Prerequisites
-* **Node.js:** v20 or higher
-* **Package Manager:** `npm` v10+
-* **Database:** Managed Supabase PostgreSQL project or local Docker instance
-
 ### 1. Installation
-Clone the repository and install dependencies:
 ```bash
-git clone https://github.com/asad-ali-sajjad/mediai-care.git
+git clone [https://github.com/asad-ali-sajjad/mediai-care.git](https://github.com/asad-ali-sajjad/mediai-care.git)
 cd mediai-care
 npm install
 ```
 
 ### 2. Environment Configuration
-Create a `.env` file in the root directory:
+Create a `.env` file in the project root (and mirror production secrets in Vercel):
+
 ```env
+# Core Database & Auth (Required)
 DATABASE_URL="postgresql://user:password@host:6543/postgres?pgbouncer=true"
 DIRECT_URL="postgresql://user:password@host:5432/postgres"
-BETTER_AUTH_SECRET="your-32-byte-base64-secret"
+AUTH_SECRET="your-32-byte-base64-secret"
 NEXT_PUBLIC_APP_URL="http://localhost:3000"
 ALLOW_SEED="yes"
+
+# Cron Worker Security (Required in Production)
+CRON_SECRET="your-random-cron-bearer-secret"
+
+# Optional Live Integrations (Runs in safe Sandbox Mode when omitted)
+RESEND_API_KEY=""
+EMAIL_FROM="MediAI Care <onboarding@resend.dev>"
+WHATSAPP_TOKEN=""
+WHATSAPP_PHONE_ID=""
+SUPABASE_URL=""
+SUPABASE_SERVICE_ROLE_KEY=""
+SUPABASE_STORAGE_BUCKET="clinical-vault"
+AI_SERVICE_URL=""
+AI_SERVICE_SECRET=""
 ```
 
-### 3. Deploy Migrations & Seed Data
-Apply custom SQL guards and generate test data:
+### 3. Database Migration, Seeding & Verification
 ```bash
-# Deploy migrations
 npx prisma migrate deploy
-
-# Seed multi-clinic test environment
 npx tsx prisma/seed.ts
-
-# Run security verification suite
 npx tsx scripts/verify-db.ts
 ```
 
-### 4. Run Development Server
+### 4. Local Development & Production Build Check
 ```bash
 npm run dev
+npm run build
 ```
-Open `http://localhost:3000/api/health` to verify system health.
 
 ---
 
 ## 🔐 Role-Based Access Control (RBAC) Matrix
 
-| Action / Route | `SUPER_ADMIN` | `CLINIC_ADMIN` | `RECEPTIONIST` | `DOCTOR` | `PATIENT` |
+| Route / Workspace | `SUPER_ADMIN` | `CLINIC_ADMIN` | `RECEPTIONIST` | `DOCTOR` | `PATIENT` |
 |---|:---:|:---:|:---:|:---:|:---:|
 | **Platform Management (`/super`)** | ✅ | ❌ | ❌ | ❌ | ❌ |
-| **Clinic Staff & Settings (`/admin`)** | ✅ | ✅ | ❌ | ❌ | ❌ |
-| **Reception & Queue (`/reception`)** | ✅ | ✅ | ✅ | ❌ | ❌ |
-| **Clinical Workspace (`/doctor`)** | ❌ | ❌ | ❌ | ✅ | ❌ |
-| **Patient Portal (`/patient`)** | ❌ | ❌ | ❌ | ❌ | ✅ |
-| **Shared Dashboard (`/dashboard`)** | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Clinic Admin, Schedules & Billing (`/admin`)** | ✅ | ✅ | ❌ | ❌ | ❌ |
+| **Reception & Walk-In Queue (`/reception`)** | ✅ | ✅ | ✅ | ❌ | ❌ |
+| **Clinical Consult & Skin AI (`/doctor/*`)** | ❌ | ✅ *(AI Triage)* | ❌ | ✅ | ❌ |
+| **Patient Bookings & Vault (`/dashboard`, `/doctors`)** | ✅ | ✅ | ✅ | ✅ | ✅ |
+| **Waiting-Room TV Display (`/queue/[doctorId]`)** | 🌐 Public | 🌐 Public | 🌐 Public | 🌐 Public | 🌐 Public |
 
 ---
 
-## 🗺️ Roadmap: Next Steps
+## 🗺️ Roadmap
 
-* [x] **Phase 0: Foundation & Security Baseline** — Schema, DB guards, Auth.js, Seed pipeline.
-* [x] **Phase 1: Booking Core & Slot Engine** — Dynamic slot calculation (`getSlots`), Zod schemas, transaction service, doctor booking UI & dashboards.
-* [ ] **Phase 2: Walk-in Queue & Reception Tools** — Atomic token generator (`QueueCounter`), walk-in check-in flow, real-time public queue TV screen.
-* [ ] **Phase 3: Notifications Outbox** — Idempotent reminder pipeline, email delivery worker, WhatsApp Cloud API gateway integration.
-* [ ] **Phase 4: Clinical Workspace & Medical Vault** — Doctor visit notes, prescription storage via private buckets, signed expiring download URLs.
-* [ ] **Phase 5: Skin-Lesion AI Module** — FastAPI service, ONNX model integration, Grad-CAM overlays, abstention gates, doctor review queues.
+* [x] **Phase 0: Foundation & Security Baseline** — Multi-tenant schema, SQL triggers, RLS, Auth.js v5 RBAC, & seed suite.
+* [x] **Phase 1: Booking Core & Slot Engine** — Timezone-aware slot generator, appointment transactions, & role dashboards.
+* [x] **Phase 2: Walk-In Queue & Reception Tools** — Atomic `QueueCounter` tokens, reception board, & live TV queue screens.
+* [x] **Phase 3: Notifications Outbox** — Idempotent WhatsApp/Email outbox, exponential backoff retries, & cron worker.
+* [x] **Phase 4: Clinical Workspace & Private File Vault** — Vitals, SOAP notes, prescriptions, & 5-minute signed-URL storage.
+* [x] **Phase 5: Explainable Skin-Lesion AI Screening** — Quality gates, Shannon entropy abstention, consent logs, & clinician sign-off.
+* [ ] **Phase 6: Clinic Admin Settings, Schedules & Billing (`/admin`)** — Doctor weekly shift editor, leave manager, fee payment ledger, & clinic settings.
+* [ ] **Phase 7: RAG Clinical Knowledge Assistant** — Approved medical document ingestion (`pgvector`) & grounded clinical Q&A chat.
