@@ -1,10 +1,15 @@
 import { db } from "@/lib/db";
 import { requireActor } from "@/lib/session";
+import {
+  queueWalkInTokenNotice,
+  queueTurnCalledNotice,
+} from "@/server/services/notifications";
 import { ApptStatus, ApptSource, Role } from "@prisma/client";
 import { addMinutes } from "date-fns";
 
 /**
- * Registers a walk-in patient and generates an atomic queue token number.
+ * Registers a walk-in patient, generates an atomic queue token number,
+ * and queues a WhatsApp token receipt.
  */
 export async function createWalkInToken(data: {
   doctorId: string;
@@ -17,6 +22,10 @@ export async function createWalkInToken(data: {
 
   const doctor = await db.doctor.findFirst({
     where: { id: data.doctorId, clinicId: actor.clinicId, isActive: true },
+    include: {
+      user: { select: { name: true } },
+      clinic: { select: { name: true } },
+    },
   });
 
   if (!doctor) throw new Error("DOCTOR_NOT_FOUND");
@@ -25,8 +34,8 @@ export async function createWalkInToken(data: {
   const todayStr = now.toISOString().slice(0, 10);
   const apptDate = new Date(`${todayStr}T00:00:00Z`);
 
-  return await db.$transaction(async (tx) => {
-    // 1. Get or create atomic queue counter for doctor today
+  const result = await db.$transaction(async (tx) => {
+    // 1. Atomic queue counter increment per doctor per day
     const counter = await tx.queueCounter.upsert({
       where: {
         doctorId_date: {
@@ -81,12 +90,29 @@ export async function createWalkInToken(data: {
       },
     });
 
-    return { success: true, appointment, tokenNo };
+    return { appointment, tokenNo };
   });
+
+  // 4. Queue WhatsApp token notification (non-blocking)
+  await queueWalkInTokenNotice({
+    appointmentId: result.appointment.id,
+    clinicId: actor.clinicId,
+    clinicName: doctor.clinic.name,
+    doctorName: doctor.user.name,
+    patientName: result.appointment.patient.name,
+    patientPhone: result.appointment.patient.phone,
+    tokenNo: result.tokenNo,
+  });
+
+  return {
+    success: true,
+    appointment: result.appointment,
+    tokenNo: result.tokenNo,
+  };
 }
 
 /**
- * Updates an appointment's queue status (e.g. calling token, completing visit).
+ * Updates an appointment's queue status and notifies the patient when called to room.
  */
 export async function updateQueueStatus(data: {
   appointmentId: string;
@@ -121,7 +147,28 @@ export async function updateQueueStatus(data: {
   const updated = await db.appointment.update({
     where: { id: appt.id },
     data: updateData,
+    include: {
+      patient: { select: { name: true, phone: true } },
+      clinic: { select: { name: true } },
+      doctor: {
+        include: {
+          user: { select: { name: true } },
+        },
+      },
+    },
   });
+
+  if (data.status === ApptStatus.IN_PROGRESS) {
+    await queueTurnCalledNotice({
+      appointmentId: updated.id,
+      clinicId: updated.clinicId,
+      clinicName: updated.clinic.name,
+      doctorName: updated.doctor.user.name,
+      patientName: updated.patient.name,
+      patientPhone: updated.patient.phone,
+      tokenNo: updated.tokenNo,
+    });
+  }
 
   return { success: true, appointment: updated };
 }

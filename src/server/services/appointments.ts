@@ -1,18 +1,22 @@
 import { db } from "@/lib/db";
 import { requireActor } from "@/lib/session";
 import { createBookingSchema, cancelBookingSchema } from "@/lib/validators/booking";
+import {
+  queueBookingConfirmation,
+  queueCancellationNotice,
+} from "@/server/services/notifications";
 import { ApptStatus, ApptSource, Role } from "@prisma/client";
 import { addMinutes } from "date-fns";
 
 /**
- * Creates an online appointment for an authenticated PATIENT user.
- * Dynamically links or provisions clinic-scoped Patient record.
+ * Creates an online appointment for an authenticated PATIENT user
+ * and queues confirmation notifications.
  */
 export async function createPatientAppointment(rawInput: unknown) {
   const actor = await requireActor([Role.PATIENT]);
   const input = createBookingSchema.parse(rawInput);
 
-  // 1. Verify doctor availability and booking fee settings
+  // 1. Verify doctor availability, clinic details, and booking fee
   const doctor = await db.doctor.findUnique({
     where: { id: input.doctorId },
     select: {
@@ -21,6 +25,8 @@ export async function createPatientAppointment(rawInput: unknown) {
       slotMinutes: true,
       isActive: true,
       acceptsOnline: true,
+      user: { select: { name: true } },
+      clinic: { select: { name: true, timezone: true } },
     },
   });
 
@@ -67,6 +73,20 @@ export async function createPatientAppointment(rawInput: unknown) {
       },
     });
 
+    // 4. Queue confirmation notifications (non-blocking)
+    await queueBookingConfirmation({
+      appointmentId: appointment.id,
+      clinicId: doctor.clinicId,
+      clinicName: doctor.clinic.name,
+      timezone: doctor.clinic.timezone,
+      doctorName: doctor.user.name,
+      patientName: patient.name,
+      patientPhone: patient.phone,
+      patientEmail: patient.email,
+      startsAt,
+      fee: doctor.fee,
+    });
+
     return { success: true, appointmentId: appointment.id };
   } catch (err: unknown) {
     const errorMsg = err instanceof Error ? err.message : "";
@@ -78,7 +98,8 @@ export async function createPatientAppointment(rawInput: unknown) {
 }
 
 /**
- * Cancels a booked appointment owned by the authenticated PATIENT.
+ * Cancels a booked appointment owned by the authenticated PATIENT
+ * and queues cancellation notifications.
  */
 export async function cancelPatientAppointment(rawInput: unknown) {
   const actor = await requireActor([Role.PATIENT]);
@@ -86,7 +107,10 @@ export async function cancelPatientAppointment(rawInput: unknown) {
 
   const appt = await db.appointment.findUnique({
     where: { id: input.appointmentId },
-    include: { patient: true },
+    include: {
+      patient: true,
+      clinic: { select: { name: true } },
+    },
   });
 
   if (!appt || appt.patient.userId !== actor.id) {
@@ -105,6 +129,15 @@ export async function cancelPatientAppointment(rawInput: unknown) {
       cancelledBy: Role.PATIENT,
       cancelReason: input.reason,
     },
+  });
+
+  await queueCancellationNotice({
+    appointmentId: appt.id,
+    clinicId: appt.clinicId,
+    clinicName: appt.clinic.name,
+    patientName: appt.patient.name,
+    patientPhone: appt.patient.phone,
+    patientEmail: appt.patient.email,
   });
 
   return { success: true };
