@@ -1,6 +1,6 @@
 # 🩺 MediAI Care — Enterprise Multi-Clinic & Telemedicine Platform
 
-> **Status:** Phases 0–7 Complete & Live on Vercel — Booking Core, Walk-In Queue, Notifications Outbox, Clinical Vault, Explainable Skin-Lesion AI, Clinic Admin Portal, & pgvector RAG Assistant Deployed  
+> **Status:** Phases 0–8 Complete & Live on Vercel — Booking Core, Walk-In Queue, Notifications Outbox, Clinical Vault, Explainable Skin-Lesion AI, Clinic Admin Portal, pgvector RAG Assistant, Free-Tier Cron Automation, & Super-Admin Portal Deployed  
 > **Live App:** [mediai-care-gamma.vercel.app](https://mediai-care-gamma.vercel.app/)
 
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-black?style=flat-square&logo=next.js)](https://nextjs.org/)
@@ -10,7 +10,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
-MediAI Care is a multi-clinic appointment, queue management, billing, and clinical decision-support SaaS platform designed for modern medical centers. It unifies online patient bookings, atomic walk-in reception queues, idempotent WhatsApp/Email reminders, private signed-URL medical vaults, clinic administration, explainable skin-lesion AI triage, and a `pgvector`-powered clinical protocol assistant.
+MediAI Care is a multi-clinic appointment, queue management, billing, and clinical decision-support SaaS platform designed for modern medical centers. It unifies online patient bookings, atomic walk-in reception queues, instant + scheduled WhatsApp/Email reminders, private signed-URL medical vaults, clinic administration, explainable skin-lesion AI triage, a `pgvector`-powered clinical protocol assistant, and multi-clinic SaaS onboarding.
 
 ---
 
@@ -29,7 +29,7 @@ MediAI Care is a multi-clinic appointment, queue management, billing, and clinic
                        ┌──────────────────────────┐
   Browser Clients ───► │  Next.js 15 (App Router) │ ───► Resend / WhatsApp Cloud API
   (Patients/Staff)     │  TypeScript + Tailwind   │ ───► Supabase Private Vault
-                       └───┬──────────┬───────────┘
+                       └───┬──────────┬───────────┘ ───► Vercel Cron (Daily Sweep)
                            │          │
              ┌─────────────▼┐      ┌──▼────────────────┐
              │ PostgreSQL   │      │ FastAPI AI Sidecar│
@@ -45,11 +45,11 @@ MediAI Care is a multi-clinic appointment, queue management, billing, and clinic
 | **ORM** | Prisma 6 | Schema management, migrations, and type-safe transactions |
 | **Authentication** | Auth.js (NextAuth v5) | Stateless JWT sessions with Edge middleware RBAC protection |
 | **Validation** | Zod v4 | Runtime payload validation and automatic E.164 phone normalization |
-| **Storage & Alerts** | Supabase Storage + Outbox | Private signed-URL document vault & deduplicated WhatsApp/Email worker |
+| **Storage & Alerts** | Supabase Storage + Outbox | Private signed-URL vault, instant dispatch, & daily Vercel Cron sweep |
 
 ---
 
-## 🛡️ Completed Phase Milestones (Phases 0–7)
+## 🛡️ Completed Phase Milestones (Phases 0–8)
 
 ### 1. Phase 0: Foundation, Database Guards & RBAC Security
 * **Double-Booking Shield:** Partial unique index (`uniq_active_slot`) blocks overlapping active bookings directly inside PostgreSQL.
@@ -89,6 +89,10 @@ MediAI Care is a multi-clinic appointment, queue management, billing, and clinic
 * **Overlapping Chunker & Vector Indexing (`src/lib/rag/chunker.ts`, `src/server/services/knowledge.ts`):** Splits vetted clinical guidelines into overlapping segments and stores L2-normalized `vector(1024)` embeddings in PostgreSQL `pgvector`.
 * **Grounded Retrieval & Abstention (`src/app/doctor/knowledge`):** Ranks relevant protocol sections using cosine similarity (`<=>`), attaches verifiable chunk citations to every reply, and abstains automatically when no approved document matches.
 
+### 9. Phase 8: Free-Tier Cron Automation & Platform Super-Admin (`/super`)
+* **Hybrid Outbox Dispatch (`vercel.json`, `src/server/services/notifications.ts`):** Flushes booking and walk-in notifications immediately on user actions while running a Vercel Free-Tier daily cron sweep (`0 8 * * *` UTC) for 24-hour reminders and retry backoffs.
+* **Multi-Clinic SaaS Control Plane (`/super`, `src/server/services/super.ts`):** Enables `SUPER_ADMIN` accounts to onboard new partner clinics with initial `CLINIC_ADMIN` credentials, suspend/activate tenants, and trigger manual outbox sweeps.
+
 ---
 
 ## 📁 Repository Directory Structure
@@ -122,23 +126,25 @@ mediai-care/
 │   │   ├── forbidden/           # 403 Unauthorized access page
 │   │   ├── login/               # Email/phone sign-in interface
 │   │   ├── queue/[doctorId]/    # Live auto-refreshing waiting room TV display
-│   │   └── reception/           # Front-desk walk-in registration & queue board
+│   │   ├── reception/           # Front-desk walk-in registration & queue board
+│   │   └── super/               # Platform Super-Admin onboarding & tenant control plane
 │   ├── components/landing/      # Public landing page & interactive previews
 │   ├── lib/
 │   │   ├── ai/skin-client.ts    # FastAPI bridge & calibrated sandbox inference
 │   │   ├── notifications/       # Email & WhatsApp delivery providers
 │   │   ├── rag/chunker.ts       # Overlapping clinical text chunker & 1024-dim embeddings
-│   │   ├── validators/          # Zod v4 schemas (booking, queue, clinical, skin-ai, admin, knowledge)
+│   │   ├── validators/          # Zod v4 schemas (booking, queue, clinical, skin-ai, admin, knowledge, super)
 │   │   ├── db.ts                # PrismaClient singleton
 │   │   ├── phone.ts             # E.164 international phone normalizer
 │   │   ├── rbac.ts              # Role-based route permissions
 │   │   ├── session.ts           # Server-side actor & role enforcement
 │   │   ├── slots.ts             # Timezone-aware appointment slot engine
 │   │   └── storage.ts           # SHA-256 hashing & Supabase signed-URL client
-│   ├── server/services/         # Core domain services (appointments, queue, notifications, clinical, skin-ai, admin, knowledge)
+│   ├── server/services/         # Core domain services (appointments, queue, notifications, clinical, skin-ai, admin, knowledge, super)
 │   ├── auth.config.ts           # Edge-compatible auth configuration
 │   ├── auth.ts                  # Node.js Auth.js engine
 │   └── middleware.ts            # Edge route protection guardian
+├── vercel.json                  # Daily Vercel Cron trigger for notification reminders
 └── README.md
 ```
 
@@ -218,4 +224,4 @@ npm run build
 * [x] **Phase 5: Explainable Skin-Lesion AI Screening** — Quality gates, Shannon entropy abstention, consent logs, & clinician sign-off.
 * [x] **Phase 6: Clinic Admin Settings, Schedules & Billing (`/admin`)** — Doctor weekly shift editor, leave manager, fee payment ledger, & clinic settings.
 * [x] **Phase 7: RAG Clinical Knowledge Assistant (`/doctor/knowledge`)** — Approved medical document ingestion (`pgvector`) & grounded clinical Q&A chat.
-* [ ] **Phase 8: Automated Vercel Cron & Super-Admin Portal** — Scheduled outbox automation (`vercel.json`) & multi-clinic platform onboarding (`/super`).
+* [x] **Phase 8: Free-Tier Cron Automation & Super-Admin Portal (`/super`)** — Daily Vercel Cron sweep, instant outbox flush, & multi-clinic onboarding.
