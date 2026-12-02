@@ -1,6 +1,6 @@
 # 🩺 MediAI Care — Enterprise Multi-Clinic & Telemedicine Platform
 
-> **Status:** Phases 0–6 Complete & Live on Vercel — Booking Core, Walk-In Queue, Notifications Outbox, Clinical Vault, Explainable Skin-Lesion AI, & Clinic Admin Portal Deployed  
+> **Status:** Phases 0–7 Complete & Live on Vercel — Booking Core, Walk-In Queue, Notifications Outbox, Clinical Vault, Explainable Skin-Lesion AI, Clinic Admin Portal, & pgvector RAG Assistant Deployed  
 > **Live App:** [mediai-care-gamma.vercel.app](https://mediai-care-gamma.vercel.app/)
 
 [![Next.js 15](https://img.shields.io/badge/Next.js-15-black?style=flat-square&logo=next.js)](https://nextjs.org/)
@@ -10,7 +10,7 @@
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.100+-009688?style=flat-square&logo=fastapi)](https://fastapi.tiangolo.com/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
-MediAI Care is a multi-clinic appointment, queue management, billing, and clinical decision-support SaaS platform designed for modern medical centers. It unifies online patient bookings, atomic walk-in reception queues, idempotent WhatsApp/Email reminders, private signed-URL medical vaults, clinic administration, and explainable skin-lesion AI triage with mandatory clinician sign-off.
+MediAI Care is a multi-clinic appointment, queue management, billing, and clinical decision-support SaaS platform designed for modern medical centers. It unifies online patient bookings, atomic walk-in reception queues, idempotent WhatsApp/Email reminders, private signed-URL medical vaults, clinic administration, explainable skin-lesion AI triage, and a `pgvector`-powered clinical protocol assistant.
 
 ---
 
@@ -19,7 +19,7 @@ MediAI Care is a multi-clinic appointment, queue management, billing, and clinic
 * **Multi-Tenancy from Day One:** Every clinic operates in strict data isolation via PostgreSQL tenant triggers and application-level `clinicId` scoping.
 * **Global Patient Portals:** Patients maintain a single global identity across partner clinics while keeping clinic-specific medical records, visits, and documents isolated.
 * **Database-Hardened Integrity:** Double-booking prevention, E.164 phone standardization, append-only audit logs, and Row-Level Security (RLS) are enforced inside PostgreSQL.
-* **Human-in-the-Loop Clinical AI:** Skin-lesion screening combines image quality gates, Shannon-entropy abstention thresholds, and mandatory licensed doctor review—never replacing clinician diagnosis.
+* **Human-in-the-Loop Clinical AI:** Skin-lesion screening and protocol RAG Q&A enforce quality gates, abstention thresholds, source citations, and mandatory clinician oversight.
 
 ---
 
@@ -33,7 +33,7 @@ MediAI Care is a multi-clinic appointment, queue management, billing, and clinic
                            │          │
              ┌─────────────▼┐      ┌──▼────────────────┐
              │ PostgreSQL   │      │ FastAPI AI Sidecar│
-             │ (Supabase)   │      │ ONNX + Grad-CAM   │
+             │ + pgvector   │      │ ONNX + Grad-CAM   │
              └──────────────┘      └───────────────────┘
 ```
 
@@ -49,7 +49,7 @@ MediAI Care is a multi-clinic appointment, queue management, billing, and clinic
 
 ---
 
-## 🛡️ Completed Phase Milestones (Phases 0–6)
+## 🛡️ Completed Phase Milestones (Phases 0–7)
 
 ### 1. Phase 0: Foundation, Database Guards & RBAC Security
 * **Double-Booking Shield:** Partial unique index (`uniq_active_slot`) blocks overlapping active bookings directly inside PostgreSQL.
@@ -85,6 +85,10 @@ MediAI Care is a multi-clinic appointment, queue management, billing, and clinic
 * **Fee & Refund Ledger (`Payment`):** Tracks gross collections, refunds, and net clinic revenue across Cash, Card, and Online channels.
 * **Clinic Booking Policies:** Manages cancellation windows, advance booking days, minimum lead times, and `SUPER_ADMIN` multi-clinic switching.
 
+### 8. Phase 7: RAG Clinical Knowledge Assistant (`/doctor/knowledge`)
+* **Overlapping Chunker & Vector Indexing (`src/lib/rag/chunker.ts`, `src/server/services/knowledge.ts`):** Splits vetted clinical guidelines into overlapping segments and stores L2-normalized `vector(1024)` embeddings in PostgreSQL `pgvector`.
+* **Grounded Retrieval & Abstention (`src/app/doctor/knowledge`):** Ranks relevant protocol sections using cosine similarity (`<=>`), attaches verifiable chunk citations to every reply, and abstains automatically when no approved document matches.
+
 ---
 
 ## 📁 Repository Directory Structure
@@ -112,6 +116,7 @@ mediai-care/
 │   │   ├── dashboard/           # Role-tailored Patient, Doctor, & Staff portals
 │   │   ├── doctor/
 │   │   │   ├── consult/[appointmentId]/    # Vitals, SOAP notes, Rx, & vault upload
+│   │   │   ├── knowledge/                  # pgvector RAG protocol ingestion & cited Q&A
 │   │   │   └── skin-ai/                    # Explainable skin-lesion triage & review
 │   │   ├── doctors/             # Public specialist directory & slot booking UI
 │   │   ├── forbidden/           # 403 Unauthorized access page
@@ -122,14 +127,15 @@ mediai-care/
 │   ├── lib/
 │   │   ├── ai/skin-client.ts    # FastAPI bridge & calibrated sandbox inference
 │   │   ├── notifications/       # Email & WhatsApp delivery providers
-│   │   ├── validators/          # Zod v4 schemas (booking, queue, clinical, skin-ai, admin)
+│   │   ├── rag/chunker.ts       # Overlapping clinical text chunker & 1024-dim embeddings
+│   │   ├── validators/          # Zod v4 schemas (booking, queue, clinical, skin-ai, admin, knowledge)
 │   │   ├── db.ts                # PrismaClient singleton
 │   │   ├── phone.ts             # E.164 international phone normalizer
 │   │   ├── rbac.ts              # Role-based route permissions
 │   │   ├── session.ts           # Server-side actor & role enforcement
 │   │   ├── slots.ts             # Timezone-aware appointment slot engine
 │   │   └── storage.ts           # SHA-256 hashing & Supabase signed-URL client
-│   ├── server/services/         # Core domain services (appointments, queue, notifications, clinical, skin-ai, admin)
+│   ├── server/services/         # Core domain services (appointments, queue, notifications, clinical, skin-ai, admin, knowledge)
 │   ├── auth.config.ts           # Edge-compatible auth configuration
 │   ├── auth.ts                  # Node.js Auth.js engine
 │   └── middleware.ts            # Edge route protection guardian
@@ -195,7 +201,8 @@ npm run build
 | **Platform Management (`/super`)** | ✅ | ❌ | ❌ | ❌ | ❌ |
 | **Clinic Admin, Schedules & Billing (`/admin`)** | ✅ | ✅ | ❌ | ❌ | ❌ |
 | **Reception & Walk-In Queue (`/reception`)** | ✅ | ✅ | ✅ | ❌ | ❌ |
-| **Clinical Consult & Skin AI (`/doctor/*`)** | ❌ | ✅ *(AI Triage)* | ❌ | ✅ | ❌ |
+| **Clinical Consult & Skin AI (`/doctor/consult`, `/doctor/skin-ai`)** | ❌ | ✅ *(AI Triage)* | ❌ | ✅ | ❌ |
+| **Clinical Knowledge RAG (`/doctor/knowledge`)** | ✅ | ✅ | ❌ | ✅ | ❌ |
 | **Patient Bookings & Vault (`/dashboard`, `/doctors`)** | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **Waiting-Room TV Display (`/queue/[doctorId]`)** | 🌐 Public | 🌐 Public | 🌐 Public | 🌐 Public | 🌐 Public |
 
@@ -210,4 +217,5 @@ npm run build
 * [x] **Phase 4: Clinical Workspace & Private File Vault** — Vitals, SOAP notes, prescriptions, & 5-minute signed-URL storage.
 * [x] **Phase 5: Explainable Skin-Lesion AI Screening** — Quality gates, Shannon entropy abstention, consent logs, & clinician sign-off.
 * [x] **Phase 6: Clinic Admin Settings, Schedules & Billing (`/admin`)** — Doctor weekly shift editor, leave manager, fee payment ledger, & clinic settings.
-* [ ] **Phase 7: RAG Clinical Knowledge Assistant** — Approved medical document ingestion (`pgvector`) & grounded clinical Q&A chat.
+* [x] **Phase 7: RAG Clinical Knowledge Assistant (`/doctor/knowledge`)** — Approved medical document ingestion (`pgvector`) & grounded clinical Q&A chat.
+* [ ] **Phase 8: Automated Vercel Cron & Super-Admin Portal** — Scheduled outbox automation (`vercel.json`) & multi-clinic platform onboarding (`/super`).

@@ -1,11 +1,11 @@
 import { db } from "@/lib/db";
-import { Channel, NotifStatus, Prisma } from "@prisma/client";
+import { ApptStatus, Channel, NotifStatus, Prisma } from "@prisma/client";
 import {
   sendEmailMessage,
   sendWhatsAppMessage,
 } from "@/lib/notifications/providers";
 import { formatInTimeZone } from "date-fns-tz";
-import { addMinutes } from "date-fns";
+import { addHours, addMinutes } from "date-fns";
 
 const MAX_ATTEMPTS = 3;
 
@@ -83,9 +83,97 @@ function extractMessageContent(payload: Prisma.JsonValue | null): {
 }
 
 /**
- * Processes due QUEUED notifications with exponential backoff retries.
+ * Scans BOOKED appointments starting within the next 26 hours
+ * and queues idempotent 24-hour reminder notifications.
  */
-export async function processNotificationOutbox(batchSize = 25) {
+export async function queueUpcoming24hReminders() {
+  const now = new Date();
+  const horizon = addHours(now, 26);
+
+  const upcoming = await db.appointment.findMany({
+    where: {
+      status: ApptStatus.BOOKED,
+      startsAt: {
+        gt: now,
+        lte: horizon,
+      },
+    },
+    include: {
+      patient: {
+        select: {
+          name: true,
+          phone: true,
+          email: true,
+          notifyWhatsapp: true,
+          notifyEmail: true,
+        },
+      },
+      doctor: {
+        include: {
+          user: { select: { name: true } },
+        },
+      },
+      clinic: {
+        select: {
+          id: true,
+          name: true,
+          timezone: true,
+        },
+      },
+    },
+    take: 50,
+  });
+
+  for (const appt of upcoming) {
+    const localTime = formatInTimeZone(
+      appt.startsAt,
+      appt.clinic.timezone,
+      "EEE, MMM d 'at' hh:mm a"
+    );
+
+    const text = `⏰ Reminder — ${appt.clinic.name}: Hi ${appt.patient.name}, you have an upcoming appointment with ${appt.doctor.user.name} on ${localTime}.`;
+
+    if (appt.patient.notifyWhatsapp) {
+      await enqueueNotification({
+        clinicId: appt.clinic.id,
+        appointmentId: appt.id,
+        channel: Channel.WHATSAPP,
+        template: "reminder_24h",
+        toAddress: appt.patient.phone,
+        body: text,
+        dedupeKey: `reminder_24h_wa_${appt.id}`,
+      });
+    }
+
+    if (appt.patient.email && appt.patient.notifyEmail) {
+      await enqueueNotification({
+        clinicId: appt.clinic.id,
+        appointmentId: appt.id,
+        channel: Channel.EMAIL,
+        template: "reminder_24h",
+        toAddress: appt.patient.email,
+        subject: `Appointment Reminder — ${appt.clinic.name}`,
+        body: text,
+        dedupeKey: `reminder_24h_email_${appt.id}`,
+      });
+    }
+  }
+
+  return upcoming.length;
+}
+
+/**
+ * Processes due QUEUED notifications with exponential backoff retries.
+ * Also queues upcoming 24-hour reminders when invoked by the daily cron sweep.
+ */
+export async function processNotificationOutbox(
+  batchSize = 25,
+  includeReminderSweep = true
+) {
+  const remindersScanned = includeReminderSweep
+    ? await queueUpcoming24hReminders()
+    : 0;
+
   const now = new Date();
 
   const dueItems = await db.notification.findMany({
@@ -162,6 +250,7 @@ export async function processNotificationOutbox(batchSize = 25) {
   }
 
   return {
+    remindersScanned,
     scanned: dueItems.length,
     sent,
     retried,
@@ -170,7 +259,19 @@ export async function processNotificationOutbox(batchSize = 25) {
 }
 
 /**
- * Queues booking confirmation via WhatsApp and Email.
+ * Non-blocking immediate flush so alerts deliver right away on Vercel Free Tier
+ * without waiting for the daily cron schedule.
+ */
+async function flushImmediateOutboxSafe() {
+  try {
+    await processNotificationOutbox(10, false);
+  } catch (err) {
+    console.error("[IMMEDIATE_OUTBOX_FLUSH_ERROR]", err);
+  }
+}
+
+/**
+ * Queues and immediately dispatches booking confirmation via WhatsApp and Email.
  */
 export async function queueBookingConfirmation(params: {
   appointmentId: string;
@@ -214,10 +315,12 @@ export async function queueBookingConfirmation(params: {
       dedupeKey: `appt_booked_email_${params.appointmentId}`,
     });
   }
+
+  await flushImmediateOutboxSafe();
 }
 
 /**
- * Queues appointment cancellation alert.
+ * Queues and immediately dispatches appointment cancellation alert.
  */
 export async function queueCancellationNotice(params: {
   appointmentId: string;
@@ -251,10 +354,12 @@ export async function queueCancellationNotice(params: {
       dedupeKey: `appt_cancelled_email_${params.appointmentId}`,
     });
   }
+
+  await flushImmediateOutboxSafe();
 }
 
 /**
- * Queues walk-in token receipt via WhatsApp.
+ * Queues and immediately dispatches walk-in token receipt via WhatsApp.
  */
 export async function queueWalkInTokenNotice(params: {
   appointmentId: string;
@@ -276,10 +381,12 @@ export async function queueWalkInTokenNotice(params: {
     body: text,
     dedupeKey: `walkin_token_wa_${params.appointmentId}`,
   });
+
+  await flushImmediateOutboxSafe();
 }
 
 /**
- * Queues live room-call alert when receptionist moves patient to IN_PROGRESS.
+ * Queues and immediately dispatches live room-call alert when moved to IN_PROGRESS.
  */
 export async function queueTurnCalledNotice(params: {
   appointmentId: string;
@@ -303,4 +410,6 @@ export async function queueTurnCalledNotice(params: {
     body: text,
     dedupeKey: `turn_called_wa_${params.appointmentId}`,
   });
+
+  await flushImmediateOutboxSafe();
 }

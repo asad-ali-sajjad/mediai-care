@@ -90,9 +90,18 @@ export default async function DashboardPage() {
           Administrative &amp; Reception Overview
         </h2>
         <p className="text-sm text-gray-600">
-          Manage clinic queues, walk-in registrations, doctor schedules, and fee collections.
+          Manage clinic queues, walk-in registrations, doctor schedules, fee
+          collections, and partner clinics.
         </p>
-<div className="flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3">
+          {user.role === "SUPER_ADMIN" && (
+            <Link
+              href="/super"
+              className="inline-block rounded-lg bg-indigo-700 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-800"
+            >
+              🌐 Open Super-Admin Portal →
+            </Link>
+          )}
           {(user.role === "RECEPTIONIST" || user.role === "CLINIC_ADMIN") && (
             <Link
               href="/reception"
@@ -135,7 +144,9 @@ function DashboardHeader({
       <div>
         <h1 className="text-2xl font-bold">MediAI Care Dashboard</h1>
         <p className="text-sm text-gray-500">
-          Logged in as <span className="font-semibold text-gray-800">{userName}</span> ({userRole})
+          Logged in as{" "}
+          <span className="font-semibold text-gray-800">{userName}</span> (
+          {userRole})
         </p>
       </div>
       <form
