@@ -100,16 +100,16 @@ export default async function ClinicalKnowledgePage() {
   });
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+    <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
+      <header className="flex flex-col gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-            Clinical Decision Support • pgvector RAG
+          <span className="text-xs font-semibold uppercase tracking-wider text-teal-700">
+            Clinical Decision Support · pgvector RAG
           </span>
-          <h1 className="text-2xl font-bold text-gray-900">
-            Clinical Knowledge &amp; Protocol Assistant
+          <h1 className="mt-1 font-serif-editorial text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+            Clinical Knowledge & Protocol Assistant
           </h1>
-          <p className="text-xs text-gray-500">
+          <p className="mt-1.5 text-sm text-slate-600">
             Semantic retrieval over vetted clinic guidelines with verifiable
             citations.
           </p>
@@ -117,7 +117,7 @@ export default async function ClinicalKnowledgePage() {
 
         <Link
           href="/dashboard"
-          className="rounded-lg border bg-white px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
         >
           ← Back to Dashboard
         </Link>
