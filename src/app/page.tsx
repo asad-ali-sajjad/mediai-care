@@ -93,7 +93,7 @@ export default function Home() {
                   "Your records stay private to each clinic",
                 ].map((t) => (
                   <li key={t} className="flex items-center gap-2">
-                    <Icon name="check" className="h-4 w-4 text-teal-700" />
+                    <Icon name="check" className="h-4 w-4 shrink-0 text-teal-700" />
                     {t}
                   </li>
                 ))}
@@ -105,7 +105,10 @@ export default function Home() {
         </section>
 
         {/* Trust strip */}
-        <section aria-label="Safety and reliability" className="border-b border-slate-200 bg-white">
+        <section
+          aria-label="Safety and reliability"
+          className="border-b border-slate-200 bg-white"
+        >
           <div className="mx-auto grid max-w-6xl gap-8 px-6 py-12 sm:grid-cols-2 lg:grid-cols-4">
             {trust.map((t) => (
               <div key={t.title} className="flex gap-3">
@@ -113,8 +116,12 @@ export default function Home() {
                   <Icon name={t.icon} className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="text-sm font-semibold text-slate-900">{t.title}</h3>
-                  <p className="mt-1 text-sm leading-relaxed text-slate-600">{t.text}</p>
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    {t.title}
+                  </h3>
+                  <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                    {t.text}
+                  </p>
                 </div>
               </div>
             ))}
@@ -122,7 +129,10 @@ export default function Home() {
         </section>
 
         {/* How it works */}
-        <section id="how-it-works" className="mx-auto max-w-6xl scroll-mt-20 px-6 py-20">
+        <section
+          id="how-it-works"
+          className="mx-auto max-w-6xl scroll-mt-20 px-6 py-20"
+        >
           <div className="max-w-2xl">
             <h2 className={`${serif} text-3xl font-semibold text-slate-900`}>
               How a visit works
@@ -135,20 +145,25 @@ export default function Home() {
             {steps.map((s) => (
               <li
                 key={s.n}
-                className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm"
+                className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:border-teal-200 hover:shadow-md"
               >
                 <span className="flex h-8 w-8 items-center justify-center rounded-full bg-teal-800 text-sm font-semibold text-white">
                   {s.n}
                 </span>
                 <h3 className="mt-4 font-semibold text-slate-900">{s.title}</h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">{s.text}</p>
+                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                  {s.text}
+                </p>
               </li>
             ))}
           </ol>
         </section>
 
         {/* Roles */}
-        <section id="roles" className="scroll-mt-20 border-y border-slate-200 bg-white">
+        <section
+          id="roles"
+          className="scroll-mt-20 border-y border-slate-200 bg-white"
+        >
           <div className="mx-auto max-w-6xl px-6 py-20">
             <div className="max-w-2xl">
               <h2 className={`${serif} text-3xl font-semibold text-slate-900`}>
@@ -163,7 +178,10 @@ export default function Home() {
         </section>
 
         {/* AI */}
-        <section id="ai-support" className="mx-auto max-w-6xl scroll-mt-20 px-6 py-20">
+        <section
+          id="ai-support"
+          className="mx-auto max-w-6xl scroll-mt-20 px-6 py-20"
+        >
           <div className="grid items-center gap-10 lg:grid-cols-2">
             <div>
               <h2 className={`${serif} text-3xl font-semibold text-slate-900`}>
@@ -182,18 +200,35 @@ export default function Home() {
             </div>
             <ul className="space-y-3">
               {[
-                ["Image quality check", "Blurry or poorly lit photos are flagged before analysis."],
-                ["Visual explanation", "Attention maps show which area influenced the result."],
-                ["Uncertainty handling", "Low-confidence cases are sent to a doctor instead of guessed."],
-                ["Clinician review queue", "Every result can be confirmed or overridden by your doctor."],
+                [
+                  "Image quality check",
+                  "Blurry or poorly lit photos are flagged before analysis.",
+                ],
+                [
+                  "Visual explanation",
+                  "Attention maps show which area influenced the result.",
+                ],
+                [
+                  "Uncertainty handling",
+                  "Low-confidence cases are sent to a doctor instead of guessed.",
+                ],
+                [
+                  "Clinician review queue",
+                  "Every result can be confirmed or overridden by your doctor.",
+                ],
               ].map(([title, text]) => (
                 <li
                   key={title}
                   className="flex gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
                 >
-                  <Icon name="check" className="mt-0.5 h-5 w-5 shrink-0 text-teal-700" />
+                  <Icon
+                    name="check"
+                    className="mt-0.5 h-5 w-5 shrink-0 text-teal-700"
+                  />
                   <div>
-                    <p className="text-sm font-semibold text-slate-900">{title}</p>
+                    <p className="text-sm font-semibold text-slate-900">
+                      {title}
+                    </p>
                     <p className="mt-0.5 text-sm text-slate-600">{text}</p>
                   </div>
                 </li>
@@ -203,9 +238,14 @@ export default function Home() {
         </section>
 
         {/* FAQ */}
-        <section id="faq" className="scroll-mt-20 border-t border-slate-200 bg-white">
+        <section
+          id="faq"
+          className="scroll-mt-20 border-t border-slate-200 bg-white"
+        >
           <div className="mx-auto max-w-3xl px-6 py-20">
-            <h2 className={`${serif} text-center text-3xl font-semibold text-slate-900`}>
+            <h2
+              className={`${serif} text-center text-3xl font-semibold text-slate-900`}
+            >
               Common questions
             </h2>
             <Faq />
@@ -216,29 +256,37 @@ export default function Home() {
         <section className="bg-teal-900">
           <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-6 px-6 py-14 md:flex-row md:items-center">
             <div>
-              <h2 className={`${serif} text-2xl font-semibold text-white sm:text-3xl`}>
+              <h2
+                className={`${serif} text-2xl font-semibold text-white sm:text-3xl`}
+              >
                 Ready to book your visit?
               </h2>
               <p className="mt-2 text-teal-100">
                 Choose a doctor and a time that works for you.
               </p>
             </div>
-            <Link
-              href="/doctors"
-              className="rounded-lg bg-white px-6 py-3 text-sm font-semibold text-teal-900 transition-colors hover:bg-teal-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-teal-900"
-            >
-              Find a doctor
-            </Link>
+            <div className="flex flex-wrap gap-3">
+              <Link
+                href="/doctors"
+                className="rounded-lg bg-white px-6 py-3 text-sm font-semibold text-teal-900 shadow-sm transition-colors hover:bg-teal-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-teal-900"
+              >
+                Find a doctor
+              </Link>
+              <Link
+                href="/login"
+                className="rounded-lg border border-teal-700 bg-teal-800/60 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-teal-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-teal-900"
+              >
+                Staff &amp; patient sign in
+              </Link>
+            </div>
           </div>
         </section>
       </main>
 
-      {/* Upgraded Modern Footer */}
+      {/* Modern Footer */}
       <footer className="border-t border-slate-800 bg-slate-900 text-slate-400">
-        <div className="mx-auto max-w-6xl px-6 pt-16 pb-12">
-          {/* Main Footer Grid */}
+        <div className="mx-auto max-w-6xl px-6 pb-12 pt-16">
           <div className="grid gap-10 sm:grid-cols-2 lg:grid-cols-5 lg:gap-8">
-            {/* Brand & System Status */}
             <div className="space-y-4 lg:col-span-2">
               <Link href="/" className="inline-flex items-center gap-2.5">
                 <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-600 text-white shadow-sm">
@@ -250,120 +298,159 @@ export default function Home() {
               </Link>
               <p className="max-w-sm text-sm leading-relaxed text-slate-400">
                 Multi-clinic management and clinician decision-support platform.
-                Streamlining patient intake, walk-in queues, and consultation workflows.
+                Streamlining patient intake, walk-in queues, and consultation
+                workflows.
               </p>
 
-              {/* Status Badge */}
               <div className="inline-flex items-center gap-2 rounded-full border border-slate-800 bg-slate-800/80 px-3.5 py-1.5 text-xs text-slate-300">
                 <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75"></span>
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500"></span>
+                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
                 </span>
                 <span>All Clinic Systems Operational</span>
               </div>
             </div>
 
-            {/* Column 1: Patient Care */}
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
                 Patient Care
               </h3>
               <ul className="mt-4 space-y-2.5 text-sm">
                 <li>
-                  <Link href="/doctors" className="transition-colors hover:text-teal-400">
+                  <Link
+                    href="/doctors"
+                    className="transition-colors hover:text-teal-400"
+                  >
                     Find &amp; Book Doctor
                   </Link>
                 </li>
                 <li>
-                  <Link href="/dashboard" className="transition-colors hover:text-teal-400">
+                  <Link
+                    href="/dashboard"
+                    className="transition-colors hover:text-teal-400"
+                  >
                     Patient Portal
                   </Link>
                 </li>
                 <li>
-                  <Link href="/assistant" className="transition-colors hover:text-teal-400">
+                  <Link
+                    href="/assistant"
+                    className="transition-colors hover:text-teal-400"
+                  >
                     Triage Assistant
                   </Link>
                 </li>
                 <li>
-                  <Link href="/login" className="transition-colors hover:text-teal-400">
+                  <Link
+                    href="/login"
+                    className="transition-colors hover:text-teal-400"
+                  >
                     Account Sign In
                   </Link>
                 </li>
               </ul>
             </div>
 
-            {/* Column 2: Staff Workspaces */}
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
                 Staff Workspaces
               </h3>
               <ul className="mt-4 space-y-2.5 text-sm">
                 <li>
-                  <Link href="/doctor" className="transition-colors hover:text-teal-400">
+                  <Link
+                    href="/doctor"
+                    className="transition-colors hover:text-teal-400"
+                  >
                     Doctor Workspace
                   </Link>
                 </li>
                 <li>
-                  <Link href="/reception" className="transition-colors hover:text-teal-400">
+                  <Link
+                    href="/reception"
+                    className="transition-colors hover:text-teal-400"
+                  >
                     Reception &amp; Queue
                   </Link>
                 </li>
                 <li>
-                  <Link href="/admin" className="transition-colors hover:text-teal-400">
+                  <Link
+                    href="/admin"
+                    className="transition-colors hover:text-teal-400"
+                  >
                     Clinic Management
                   </Link>
                 </li>
                 <li>
-                  <Link href="/super" className="transition-colors hover:text-teal-400">
+                  <Link
+                    href="/super"
+                    className="transition-colors hover:text-teal-400"
+                  >
                     Platform Admin
                   </Link>
                 </li>
               </ul>
             </div>
 
-            {/* Column 3: Security & Trust */}
             <div>
               <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
                 Security &amp; Trust
               </h3>
               <ul className="mt-4 space-y-2.5 text-sm">
                 <li className="flex items-center gap-2 text-slate-400">
-                  <Icon name="lock" className="h-4 w-4 text-teal-400 shrink-0" />
+                  <Icon
+                    name="lock"
+                    className="h-4 w-4 shrink-0 text-teal-400"
+                  />
                   <span>Isolated Clinic DBs</span>
                 </li>
                 <li className="flex items-center gap-2 text-slate-400">
-                  <Icon name="file" className="h-4 w-4 text-teal-400 shrink-0" />
+                  <Icon
+                    name="file"
+                    className="h-4 w-4 shrink-0 text-teal-400"
+                  />
                   <span>Audit Trail Logging</span>
                 </li>
                 <li className="flex items-center gap-2 text-slate-400">
-                  <Icon name="eye" className="h-4 w-4 text-teal-400 shrink-0" />
+                  <Icon
+                    name="eye"
+                    className="h-4 w-4 shrink-0 text-teal-400"
+                  />
                   <span>Clinician Review Queue</span>
                 </li>
                 <li className="flex items-center gap-2 text-slate-400">
-                  <Icon name="shield" className="h-4 w-4 text-teal-400 shrink-0" />
+                  <Icon
+                    name="shield"
+                    className="h-4 w-4 shrink-0 text-teal-400"
+                  />
                   <span>Role-Based Access</span>
                 </li>
               </ul>
             </div>
           </div>
 
-          {/* Emergency Notice Card */}
           <div className="mt-12 rounded-xl border border-rose-900/50 bg-rose-950/30 p-4 text-xs text-rose-200">
             <div className="flex items-start gap-3">
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-600 font-bold text-white text-[10px]">
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-rose-600 text-[10px] font-bold text-white">
                 !
               </span>
               <p className="leading-relaxed">
-                <strong className="font-semibold text-rose-100">Medical Emergency Disclaimer:</strong> If you are experiencing a medical emergency, severe symptoms, or acute pain, do not use this website. Immediately call your local emergency hotline (e.g., <span className="font-semibold underline">Rescue 1122</span>) or proceed directly to the nearest hospital emergency department.
+                <strong className="font-semibold text-rose-100">
+                  Medical Emergency Disclaimer:
+                </strong>{" "}
+                If you are experiencing a medical emergency, severe symptoms, or
+                acute pain, do not use this website. Immediately call your local
+                emergency hotline (e.g.,{" "}
+                <span className="font-semibold underline">Rescue 1122</span>) or
+                proceed directly to the nearest hospital emergency department.
               </p>
             </div>
           </div>
 
-          {/* Legal & Copyright Bottom Bar */}
           <div className="mt-8 flex flex-col items-center justify-between gap-4 border-t border-slate-800 pt-8 text-xs text-slate-500 sm:flex-row">
             <p>© 2026 MediAI Care. All rights reserved.</p>
             <p className="text-center sm:text-right">
-              Decision-support platform only — does not provide autonomous medical diagnosis.
+              Decision-support platform only — does not provide autonomous
+              medical diagnosis.
             </p>
           </div>
         </div>

@@ -16,7 +16,7 @@ export function DoctorView({ appointments }: { appointments: Appt[] }) {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="font-serif-editorial text-2xl font-semibold tracking-tight text-slate-900">
+          <h2 className="font-[family-name:var(--font-serif)] text-2xl font-semibold tracking-tight text-slate-900">
             Today&apos;s Patient Schedule
           </h2>
           <p className="mt-1 text-sm text-slate-600">
@@ -109,7 +109,7 @@ export function DoctorView({ appointments }: { appointments: Appt[] }) {
                       Token #{a.tokenNo}
                     </span>
                   )}
-                  <h3 className="font-serif-editorial text-lg font-semibold text-slate-900">
+                  <h3 className="font-[family-name:var(--font-serif)] text-lg font-semibold text-slate-900">
                     {a.patient.name}
                   </h3>
                 </div>
@@ -174,9 +174,10 @@ export function DoctorView({ appointments }: { appointments: Appt[] }) {
               <div className="flex shrink-0 items-center gap-4 sm:flex-col sm:items-end sm:gap-3">
                 <div className="text-right">
                   <p className="text-sm font-semibold text-teal-800">
-                    {new Date(a.startsAt).toLocaleTimeString([], {
+                    {new Date(a.startsAt).toLocaleTimeString("en-US", {
                       hour: "2-digit",
                       minute: "2-digit",
+                      timeZone: "Asia/Karachi",
                     })}
                   </p>
                   <span

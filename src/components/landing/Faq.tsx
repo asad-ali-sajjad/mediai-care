@@ -22,7 +22,7 @@ const items = [
   },
   {
     q: "What if I need urgent care?",
-    a: "Do not use this website for emergencies. Call your local emergency number or go to the nearest hospital.",
+    a: "Do not use this website for emergencies. Call your local emergency hotline (e.g., Rescue 1122) or go directly to the nearest hospital emergency department.",
   },
 ];
 
@@ -30,33 +30,44 @@ export function Faq() {
   const [open, setOpen] = useState<number | null>(0);
 
   return (
-    <div className="mt-10 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+    <div className="mt-10 divide-y divide-slate-200 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
       {items.map((item, i) => {
         const isOpen = open === i;
         return (
-          <div key={item.q}>
+          <div
+            key={item.q}
+            className={`transition-colors ${isOpen ? "bg-teal-50/25" : "bg-white"}`}
+          >
             <h3>
               <button
                 type="button"
                 onClick={() => setOpen(isOpen ? null : i)}
                 aria-expanded={isOpen}
                 aria-controls={`faq-${i}`}
-                className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left text-sm font-semibold text-slate-900 hover:bg-slate-50"
+                className="flex w-full items-center justify-between gap-4 px-6 py-4.5 text-left text-sm font-semibold text-slate-900 transition-colors hover:bg-slate-50/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-700"
               >
-                {item.q}
-                <Icon
-                  name="chevron"
-                  className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
-                    isOpen ? "rotate-180" : ""
+                <span>{item.q}</span>
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                    isOpen
+                      ? "border-teal-200 bg-teal-50 text-teal-800"
+                      : "border-slate-200 bg-slate-50 text-slate-500"
                   }`}
-                />
+                >
+                  <Icon
+                    name="chevron"
+                    className={`h-4 w-4 transition-transform duration-200 ${
+                      isOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </span>
               </button>
             </h3>
             <div
               id={`faq-${i}`}
               role="region"
               hidden={!isOpen}
-              className="px-5 pb-5 text-sm leading-relaxed text-slate-600"
+              className="px-6 pb-5 text-sm leading-relaxed text-slate-600"
             >
               {item.a}
             </div>

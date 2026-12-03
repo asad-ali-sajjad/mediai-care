@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Source_Serif_4 } from "next/font/google";
 import NextTopLoader from "nextjs-toploader";
 import "./globals.css";
@@ -6,27 +6,35 @@ import "./globals.css";
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
+  display: "swap",
 });
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
+  display: "swap",
 });
 
 const serif = Source_Serif_4({
   variable: "--font-serif",
   subsets: ["latin"],
   weight: ["400", "600"],
+  display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#115e59",
+};
+
 export const metadata: Metadata = {
-  title: "MediAI Care — Clinic Appointments & Decision Support",
+  title: {
+    default: "MediAI Care — Clinic Appointments & Decision Support",
+    template: "%s | MediAI Care",
+  },
   description:
     "Multi-clinic appointment booking, walk-in queues and clinician-reviewed AI decision support for local medical centers.",
   icons: {
-    icon: [
-      { url: "/icon.svg", type: "image/svg+xml" },
-    ],
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
     shortcut: "/icon.svg",
     apple: "/icon.svg",
   },

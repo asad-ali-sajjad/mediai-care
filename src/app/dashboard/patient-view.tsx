@@ -61,7 +61,7 @@ export function PatientView({
       <section className="space-y-5">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-serif-editorial text-2xl font-semibold tracking-tight text-slate-900">
+            <h2 className="font-[family-name:var(--font-serif)] text-2xl font-semibold tracking-tight text-slate-900">
               My Appointments
             </h2>
             <p className="mt-1 text-sm text-slate-600">
@@ -127,7 +127,7 @@ export function PatientView({
                     <span className="inline-flex items-center rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wide text-teal-800">
                       {a.doctor.specialization.name}
                     </span>
-                    <h3 className="mt-2 font-serif-editorial text-lg font-semibold text-slate-900">
+                    <h3 className="mt-2 font-[family-name:var(--font-serif)] text-lg font-semibold text-slate-900">
                       {a.doctor.user.name}
                       {a.doctor.qualification
                         ? ` (${a.doctor.qualification})`
@@ -169,11 +169,12 @@ export function PatientView({
                       <line x1="3" y1="10" x2="21" y2="10" />
                     </svg>
                     <div>
-                      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                        Time
-                      </p>
                       <p className="font-medium text-slate-900">
-                        {new Date(a.startsAt).toLocaleString()}
+                        {new Date(a.startsAt).toLocaleString("en-GB", {
+                        dateStyle: "medium",
+                        timeStyle: "short",
+                        timeZone: "Asia/Karachi",
+                        })}
                       </p>
                     </div>
                   </div>
@@ -311,7 +312,7 @@ export function PatientView({
       <section className="space-y-4">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <h2 className="font-serif-editorial text-xl font-semibold tracking-tight text-slate-900">
+            <h2 className="font-[family-name:var(--font-serif)] text-xl font-semibold tracking-tight text-slate-900">
               My Medical Reports & Prescriptions
             </h2>
             <p className="mt-1 text-sm text-slate-600">

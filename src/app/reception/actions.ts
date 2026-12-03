@@ -5,6 +5,19 @@ import { ApptStatus } from "@prisma/client";
 import { createWalkInSchema, updateQueueStatusSchema } from "@/lib/validators/queue";
 import { createWalkInToken, updateQueueStatus } from "@/server/services/queue";
 
+function formatSafeActionError(err: unknown, fallback: string): string {
+  if (!(err instanceof Error)) return fallback;
+  // Prevent raw Prisma stack traces / schema internals from leaking into the UI
+  if (
+    err.name.startsWith("Prisma") ||
+    err.message.includes("prisma.") ||
+    err.message.includes("Invalid `")
+  ) {
+    return fallback;
+  }
+  return err.message;
+}
+
 export async function registerWalkInAction(rawInput: {
   doctorId: string;
   patientName: string;
@@ -33,7 +46,7 @@ export async function registerWalkInAction(rawInput: {
   } catch (err: unknown) {
     return {
       success: false as const,
-      error: err instanceof Error ? err.message : "FAILED_TO_ISSUE_TOKEN",
+      error: formatSafeActionError(err, "Failed to issue walk-in token. Please try again."),
     };
   }
 }
@@ -63,7 +76,7 @@ export async function changeQueueStatusAction(rawInput: {
   } catch (err: unknown) {
     return {
       success: false as const,
-      error: err instanceof Error ? err.message : "FAILED_TO_UPDATE_STATUS",
+      error: formatSafeActionError(err, "Could not update queue status. Please try again."),
     };
   }
-}   
+}

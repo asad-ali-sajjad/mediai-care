@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireActor } from "@/lib/session";
+import { Icon } from "@/components/landing/Icon";
 import {
   SuperPortal,
   type OutboxHealthSummary,
@@ -9,6 +10,8 @@ import {
 } from "./super-portal";
 
 export const dynamic = "force-dynamic";
+
+const serif = "font-[family-name:var(--font-serif)]";
 
 export default async function SuperAdminPage() {
   try {
@@ -70,30 +73,45 @@ export default async function SuperAdminPage() {
   }
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 p-6">
-      <header className="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
-        <div>
-          <span className="text-xs font-bold uppercase tracking-wider text-indigo-600">
-            Multi-Tenant SaaS Control Plane
-          </span>
-          <h1 className="text-2xl font-bold text-gray-900">
-            MediAI Care — Platform Super-Admin
-          </h1>
-          <p className="text-xs text-gray-500">
-            Onboard partner clinics, manage tenant status, and monitor daily
-            Vercel Cron notification sweeps.
-          </p>
-        </div>
+    <div className="min-h-screen bg-slate-50 text-slate-800">
+      {/* Top Platform Control Plane Header */}
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-5">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-800">
+                <Icon name="shield" className="h-3.5 w-3.5" />
+                Multi-Tenant SaaS Control Plane
+              </span>
+              <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 font-mono text-[11px] font-medium text-slate-600">
+                SUPER_ADMIN
+              </span>
+            </div>
 
-        <Link
-          href="/dashboard"
-          className="rounded-lg border bg-white px-3.5 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50"
-        >
-          ← Back to Dashboard
-        </Link>
+            <h1
+              className={`${serif} text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl`}
+            >
+              MediAI Care — Platform Super-Admin
+            </h1>
+            <p className="text-xs text-slate-500">
+              Onboard partner clinics, manage tenant status, and monitor daily
+              Vercel Cron notification sweeps.
+            </p>
+          </div>
+
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
+          >
+            <span aria-hidden="true">←</span>
+            Back to Dashboard
+          </Link>
+        </div>
       </header>
 
-      <SuperPortal clinics={clinics} outbox={outbox} />
-    </main>
+      <main className="mx-auto max-w-6xl px-6 py-8">
+        <SuperPortal clinics={clinics} outbox={outbox} />
+      </main>
+    </div>
   );
 }

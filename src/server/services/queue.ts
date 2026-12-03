@@ -136,8 +136,10 @@ export async function updateQueueStatus(data: {
   const updateData: Record<string, unknown> = { status: data.status };
   const now = new Date();
 
-  if (data.status === ApptStatus.IN_PROGRESS) {
-    updateData.calledAt = now;
+  if (data.status === ApptStatus.CHECKED_IN) {
+    updateData.checkedInAt = now;
+  } else if (data.status === ApptStatus.IN_PROGRESS) {
+    updateData.startedAt = now;
   } else if (data.status === ApptStatus.COMPLETED) {
     updateData.completedAt = now;
   } else if (data.status === ApptStatus.NO_SHOW) {
