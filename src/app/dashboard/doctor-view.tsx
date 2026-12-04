@@ -1,3 +1,6 @@
+"use client";
+
+import { useMemo, useState } from "react";
 import Link from "next/link";
 
 type Appt = {
@@ -10,14 +13,30 @@ type Appt = {
   visit: { diagnosisText: string | null } | null;
 };
 
+type FilterTab = "ALL" | "ACTIVE" | "COMPLETED";
+
 export function DoctorView({ appointments }: { appointments: Appt[] }) {
+  const [filter, setFilter] = useState<FilterTab>("ALL");
+
+  const filteredAppointments = useMemo(() => {
+    if (filter === "ACTIVE") {
+      return appointments.filter((a) =>
+        ["BOOKED", "CHECKED_IN", "IN_PROGRESS"].includes(a.status)
+      );
+    }
+    if (filter === "COMPLETED") {
+      return appointments.filter((a) => a.status === "COMPLETED");
+    }
+    return appointments;
+  }, [appointments, filter]);
+
   return (
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="font-[family-name:var(--font-serif)] text-2xl font-semibold tracking-tight text-slate-900">
-            Today&apos;s Patient Schedule
+            Patient Schedule
           </h2>
           <p className="mt-1 text-sm text-slate-600">
             Review appointments, open consultations, and access clinical tools.
@@ -27,6 +46,7 @@ export function DoctorView({ appointments }: { appointments: Appt[] }) {
         <div className="flex flex-wrap gap-2">
           <Link
             href="/doctor/knowledge"
+            prefetch={true}
             className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-800 transition-colors hover:bg-teal-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
           >
             <svg
@@ -47,6 +67,7 @@ export function DoctorView({ appointments }: { appointments: Appt[] }) {
 
           <Link
             href="/doctor/skin-ai"
+            prefetch={true}
             className="inline-flex items-center gap-2 rounded-lg border border-teal-200 bg-teal-50 px-3.5 py-2 text-xs font-semibold text-teal-800 transition-colors hover:bg-teal-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
           >
             <svg
@@ -68,8 +89,46 @@ export function DoctorView({ appointments }: { appointments: Appt[] }) {
         </div>
       </div>
 
+      {/* Quick Filter Pills */}
+      {appointments.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              { id: "ALL", label: `All (${appointments.length})` },
+              {
+                id: "ACTIVE",
+                label: `Active (${
+                  appointments.filter((a) =>
+                    ["BOOKED", "CHECKED_IN", "IN_PROGRESS"].includes(a.status)
+                  ).length
+                })`,
+              },
+              {
+                id: "COMPLETED",
+                label: `Completed (${
+                  appointments.filter((a) => a.status === "COMPLETED").length
+                })`,
+              },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFilter(tab.id)}
+              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                filter === tab.id
+                  ? "border-teal-800 bg-teal-800 text-white"
+                  : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* Empty State */}
-      {appointments.length === 0 ? (
+      {filteredAppointments.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 px-6 py-12 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-slate-100 text-slate-400">
             <svg
@@ -88,15 +147,15 @@ export function DoctorView({ appointments }: { appointments: Appt[] }) {
             </svg>
           </div>
           <p className="mt-4 text-sm font-medium text-slate-700">
-            No appointments scheduled yet
+            No appointments in this view
           </p>
           <p className="mt-1 text-sm text-slate-500">
-            Your schedule for today is currently empty.
+            Your scheduled visits will appear here automatically.
           </p>
         </div>
       ) : (
         <div className="grid gap-4">
-          {appointments.map((a) => (
+          {filteredAppointments.map((a) => (
             <article
               key={a.id}
               className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:flex-row sm:items-center sm:justify-between sm:p-6"
@@ -174,9 +233,9 @@ export function DoctorView({ appointments }: { appointments: Appt[] }) {
               <div className="flex shrink-0 items-center gap-4 sm:flex-col sm:items-end sm:gap-3">
                 <div className="text-right">
                   <p className="text-sm font-semibold text-teal-800">
-                    {new Date(a.startsAt).toLocaleTimeString("en-US", {
-                      hour: "2-digit",
-                      minute: "2-digit",
+                    {new Date(a.startsAt).toLocaleString("en-GB", {
+                      dateStyle: "medium",
+                      timeStyle: "short",
                       timeZone: "Asia/Karachi",
                     })}
                   </p>
@@ -195,6 +254,7 @@ export function DoctorView({ appointments }: { appointments: Appt[] }) {
 
                 <Link
                   href={`/doctor/consult/${a.id}`}
+                  prefetch={true}
                   className="inline-flex items-center justify-center rounded-lg bg-teal-800 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
                 >
                   {a.visit ? "View / Edit Note" : "Open Consult"}

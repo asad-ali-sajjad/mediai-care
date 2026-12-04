@@ -28,6 +28,12 @@ type InitialVisit = {
 const inputBaseClass =
   "mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20";
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export function ConsultForm({
   appointmentId,
   initialReason,
@@ -102,6 +108,7 @@ export function ConsultForm({
   }
 
   async function handleSave(completeVisit: boolean) {
+    if (saving || !diagnosisText.trim()) return;
     setSaving(true);
     setFeedback(null);
 
@@ -141,8 +148,19 @@ export function ConsultForm({
 
   async function handleFileUpload(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (uploading) return;
+
     const form = e.currentTarget;
     const formData = new FormData(form);
+    const file = formData.get("file");
+    if (file instanceof File && file.size > 10 * 1024 * 1024) {
+      setFeedback({
+        type: "error",
+        text: "File exceeds the 10 MB maximum upload limit.",
+      });
+      return;
+    }
+
     formData.set("appointmentId", appointmentId);
 
     setUploading(true);
@@ -167,19 +185,28 @@ export function ConsultForm({
       {feedback && (
         <div
           role="status"
-          className={`flex items-center gap-3 rounded-xl border px-4 py-3.5 text-sm font-medium shadow-sm ${
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3.5 text-sm font-medium shadow-sm ${
             feedback.type === "success"
               ? "border-teal-200 bg-teal-50 text-teal-900"
               : "border-rose-200 bg-rose-50 text-rose-900"
           }`}
         >
-          <Icon
-            name={feedback.type === "success" ? "check" : "shield"}
-            className={`h-4 w-4 shrink-0 ${
-              feedback.type === "success" ? "text-teal-700" : "text-rose-700"
-            }`}
-          />
-          <span>{feedback.text}</span>
+          <div className="flex items-center gap-3">
+            <Icon
+              name={feedback.type === "success" ? "check" : "shield"}
+              className={`h-4 w-4 shrink-0 ${
+                feedback.type === "success" ? "text-teal-700" : "text-rose-700"
+              }`}
+            />
+            <span>{feedback.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-xs font-semibold opacity-70 hover:opacity-100"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -324,7 +351,7 @@ export function ConsultForm({
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 space-y-3">
+        <div className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/70 p-4">
           <div className="grid gap-2.5 sm:grid-cols-12">
             <input
               type="text"
@@ -516,6 +543,9 @@ export function ConsultForm({
                   </span>
                   <span className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                     {doc.type}
+                  </span>
+                  <span className="hidden shrink-0 font-mono text-[11px] text-slate-400 sm:inline">
+                    {formatFileSize(doc.sizeBytes)}
                   </span>
                 </div>
                 <a

@@ -1,12 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Icon } from "@/components/landing/Icon";
 import {
   archiveProtocolAction,
   askAssistantAction,
   publishProtocolAction,
   toggleProtocolApprovalAction,
 } from "./actions";
+
+const serif = "font-[family-name:var(--font-serif)]";
+
+const inputClass =
+  "mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20";
 
 export type SerializedKnowledgeDoc = {
   id: string;
@@ -69,6 +75,8 @@ export function KnowledgeStudio({
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
 
+  const chatThreadRef = useRef<HTMLDivElement | null>(null);
+
   // Protocol Ingestion Form State
   const [showPublishForm, setShowPublishForm] = useState(docs.length === 0);
   const [title, setTitle] = useState("");
@@ -78,11 +86,53 @@ export function KnowledgeStudio({
   const [publishPlatformWide, setPublishPlatformWide] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [busyDocId, setBusyDocId] = useState<string | null>(null);
+  const [optimisticApproval, setOptimisticApproval] = useState<
+    Record<string, boolean>
+  >({});
+  const [optimisticArchived, setOptimisticArchived] = useState<
+    Record<string, boolean>
+  >({});
 
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
+
+  // Scroll chat thread smoothly whenever messages update
+  useEffect(() => {
+    const el = chatThreadRef.current;
+    if (el) {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    }
+  }, [messages.length, asking]);
+
+  // Reconcile optimistic approval overrides with fresh server props
+  useEffect(() => {
+    setOptimisticApproval((prev) => {
+      if (Object.keys(prev).length === 0) return prev;
+      const next: Record<string, boolean> = {};
+      for (const doc of docs) {
+        if (typeof prev[doc.id] === "boolean" && prev[doc.id] !== doc.approved) {
+          next[doc.id] = prev[doc.id];
+        }
+      }
+      return next;
+    });
+  }, [docs]);
+
+  const visibleDocs = useMemo(
+    () =>
+      docs
+        .filter((d) => !optimisticArchived[d.id])
+        .map((d) => ({
+          ...d,
+          approved:
+            typeof optimisticApproval[d.id] === "boolean"
+              ? optimisticApproval[d.id]
+              : d.approved,
+        })),
+    [docs, optimisticApproval, optimisticArchived]
+  );
 
   function handleFillSample() {
     setTitle(SAMPLE_PROTOCOL.title);
@@ -93,6 +143,7 @@ export function KnowledgeStudio({
 
   async function handlePublishSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (publishing) return;
     setPublishing(true);
     setFeedback(null);
 
@@ -121,7 +172,9 @@ export function KnowledgeStudio({
   }
 
   async function handleToggleApproval(docId: string, nextApproved: boolean) {
+    if (busyDocId) return;
     setBusyDocId(docId);
+    setOptimisticApproval((prev) => ({ ...prev, [docId]: nextApproved }));
     setFeedback(null);
 
     const res = await toggleProtocolApprovalAction({
@@ -131,12 +184,19 @@ export function KnowledgeStudio({
 
     setBusyDocId(null);
     if (!res.success) {
+      setOptimisticApproval((prev) => {
+        const copy = { ...prev };
+        delete copy[docId];
+        return copy;
+      });
       setFeedback({ type: "error", text: res.error });
     }
   }
 
   async function handleArchive(docId: string) {
+    if (busyDocId) return;
     setBusyDocId(docId);
+    setOptimisticArchived((prev) => ({ ...prev, [docId]: true }));
     setFeedback(null);
 
     const res = await archiveProtocolAction(docId);
@@ -145,6 +205,11 @@ export function KnowledgeStudio({
     if (res.success) {
       setFeedback({ type: "success", text: "Protocol archived." });
     } else {
+      setOptimisticArchived((prev) => {
+        const copy = { ...prev };
+        delete copy[docId];
+        return copy;
+      });
       setFeedback({ type: "error", text: res.error });
     }
   }
@@ -194,40 +259,66 @@ export function KnowledgeStudio({
   return (
     <div className="space-y-6">
       {/* Grounding Governance Notice */}
-      <div className="rounded-2xl border border-teal-200 bg-teal-50/70 p-4 text-sm text-teal-950">
-        <p className="font-semibold text-teal-900">
-          Grounded Clinical RAG Policy
-        </p>
-        <p className="mt-1 text-xs leading-relaxed text-teal-800">
-          Answers are retrieved exclusively from approved clinic and platform
-          protocols via <code className="rounded bg-teal-100 px-1.5 py-0.5 text-[11px] font-medium">pgvector</code>.
-          If no approved document covers a query, the assistant automatically
-          abstains rather than guessing.
-        </p>
+      <div className="flex items-start gap-3 rounded-2xl border border-teal-200 bg-teal-50/70 p-4 text-sm text-teal-950">
+        <div className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-teal-800 text-white">
+          <Icon name="shield" className="h-4 w-4" />
+        </div>
+        <div>
+          <p className="font-semibold text-teal-900">
+            Grounded Clinical RAG Policy
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-teal-800">
+            Answers are retrieved exclusively from approved clinic and platform
+            protocols via{" "}
+            <code className="rounded bg-teal-100 px-1.5 py-0.5 font-mono text-[11px] font-medium">
+              pgvector
+            </code>
+            . If no approved document covers a query, the assistant automatically
+            abstains rather than guessing.
+          </p>
+        </div>
       </div>
 
       {feedback && (
         <div
-          className={`rounded-2xl border p-4 text-sm font-medium ${
+          role="status"
+          className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3.5 text-sm font-medium shadow-sm ${
             feedback.type === "success"
-              ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-              : "border-rose-200 bg-rose-50 text-rose-800"
+              ? "border-teal-200 bg-teal-50 text-teal-900"
+              : "border-rose-200 bg-rose-50 text-rose-900"
           }`}
         >
-          {feedback.text}
+          <div className="flex items-center gap-3">
+            <Icon
+              name={feedback.type === "success" ? "check" : "shield"}
+              className={`h-4 w-4 shrink-0 ${
+                feedback.type === "success" ? "text-teal-700" : "text-rose-700"
+              }`}
+            />
+            <span>{feedback.text}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedback(null)}
+            className="text-xs font-semibold opacity-70 hover:opacity-100"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
-      <div className="grid gap-8 lg:grid-cols-12">
+      <div className="grid items-start gap-8 lg:grid-cols-12">
         {/* Left Column: Grounded Clinical Assistant Chat */}
         <section className="space-y-4 lg:col-span-7">
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
-                <h2 className="font-serif-editorial text-xl font-semibold text-slate-900">
+                <h2
+                  className={`${serif} text-xl font-semibold text-slate-900`}
+                >
                   Clinical Guidelines Assistant
                 </h2>
-                <p className="mt-1 text-sm text-slate-600">
+                <p className="mt-1 text-xs text-slate-500">
                   Query triage SOPs, follow-up rules, and clinic protocols with
                   verifiable citations.
                 </p>
@@ -248,13 +339,16 @@ export function KnowledgeStudio({
             </div>
 
             {/* Chat Thread */}
-            <div className="mt-5 max-h-[460px] space-y-3 overflow-y-auto pr-1">
+            <div
+              ref={chatThreadRef}
+              className="mt-5 max-h-[460px] space-y-3 overflow-y-auto pr-1"
+            >
               {messages.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 px-6 py-10 text-center">
                   <p className="text-sm font-medium text-slate-700">
                     No questions asked in this session yet
                   </p>
-                  <p className="mt-2 text-sm text-slate-500">
+                  <p className="mt-2 text-xs text-slate-500">
                     Try asking:{" "}
                     <button
                       type="button"
@@ -263,7 +357,7 @@ export function KnowledgeStudio({
                           "What should I do when skin AI returns ABSTAINED or URGENT_REVIEW?"
                         )
                       }
-                      className="font-semibold text-teal-700 hover:text-teal-800 hover:underline"
+                      className="font-semibold text-teal-800 hover:text-teal-900 hover:underline"
                     >
                       “What should I do when skin AI returns ABSTAINED or
                       URGENT_REVIEW?”
@@ -274,7 +368,7 @@ export function KnowledgeStudio({
                 messages.map((msg) => (
                   <div
                     key={msg.id}
-                    className={`rounded-xl border p-4 text-sm space-y-2.5 ${
+                    className={`space-y-2.5 rounded-xl border p-4 text-sm ${
                       msg.role === "USER"
                         ? "ml-6 border-teal-200 bg-teal-50/60 text-slate-900"
                         : msg.abstained
@@ -293,7 +387,7 @@ export function KnowledgeStudio({
                           className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                             msg.abstained
                               ? "bg-amber-200 text-amber-900"
-                              : "bg-emerald-100 text-emerald-800"
+                              : "bg-teal-100 text-teal-800"
                           }`}
                         >
                           {msg.abstained ? "ABSTAINED" : "CITED"}
@@ -320,7 +414,7 @@ export function KnowledgeStudio({
                                 [{idx + 1}] {cite.title} (Section #
                                 {cite.ordinal + 1})
                               </span>
-                              <span className="shrink-0">
+                              <span className="shrink-0 font-mono">
                                 Match: {(cite.similarity * 100).toFixed(0)}%
                               </span>
                             </div>
@@ -336,6 +430,12 @@ export function KnowledgeStudio({
                   </div>
                 ))
               )}
+
+              {asking && (
+                <div className="mr-4 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs font-medium text-slate-500">
+                  Searching approved clinical protocols…
+                </div>
+              )}
             </div>
 
             {/* Question Input Form */}
@@ -349,7 +449,7 @@ export function KnowledgeStudio({
                 placeholder="Ask a clinical protocol or triage question..."
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
-                className="flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/30"
+                className="flex-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
               />
               <button
                 type="submit"
@@ -367,13 +467,13 @@ export function KnowledgeStudio({
           {canManageDocs && (
             <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
               <div className="flex items-center justify-between gap-3">
-                <h2 className="font-serif-editorial text-lg font-semibold text-slate-900">
+                <h2 className={`${serif} text-lg font-semibold text-slate-900`}>
                   Publish Clinical Protocol
                 </h2>
                 <button
                   type="button"
                   onClick={() => setShowPublishForm((prev) => !prev)}
-                  className="text-xs font-semibold text-teal-700 hover:text-teal-800 hover:underline"
+                  className="text-xs font-semibold text-teal-800 hover:text-teal-900 hover:underline"
                 >
                   {showPublishForm ? "Hide Form" : "+ New Document"}
                 </button>
@@ -393,7 +493,7 @@ export function KnowledgeStudio({
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700">
-                      Protocol Title *
+                      Protocol Title <span className="text-teal-700">*</span>
                     </label>
                     <input
                       type="text"
@@ -401,7 +501,7 @@ export function KnowledgeStudio({
                       placeholder="e.g., Hypertension Triage Guideline"
                       value={title}
                       onChange={(e) => setTitle(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/30"
+                      className={inputClass}
                     />
                   </div>
 
@@ -414,13 +514,13 @@ export function KnowledgeStudio({
                       placeholder="e.g., WHO Primary Care SOP 2026"
                       value={source}
                       onChange={(e) => setSource(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/30"
+                      className={inputClass}
                     />
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700">
-                      Guideline Content *
+                      Guideline Content <span className="text-teal-700">*</span>
                     </label>
                     <textarea
                       rows={5}
@@ -428,30 +528,30 @@ export function KnowledgeStudio({
                       placeholder="Paste clinical protocol text to chunk and index into pgvector..."
                       value={content}
                       onChange={(e) => setContent(e.target.value)}
-                      className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/30"
+                      className={inputClass}
                     />
                   </div>
 
-                  <div className="flex flex-wrap gap-5 text-sm text-slate-700">
-                    <label className="flex items-center gap-2 font-medium">
+                  <div className="flex flex-wrap gap-5 text-xs text-slate-700">
+                    <label className="flex cursor-pointer items-center gap-2 font-medium">
                       <input
                         type="checkbox"
                         checked={approved}
                         onChange={(e) => setApproved(e.target.checked)}
-                        className="rounded border-slate-300 text-teal-700 focus:ring-teal-700"
+                        className="h-4 w-4 rounded border-slate-300 text-teal-800 focus:ring-teal-700"
                       />
                       Approve immediately for RAG
                     </label>
 
                     {isSuperAdmin && (
-                      <label className="flex items-center gap-2 font-medium">
+                      <label className="flex cursor-pointer items-center gap-2 font-medium">
                         <input
                           type="checkbox"
                           checked={publishPlatformWide}
                           onChange={(e) =>
                             setPublishPlatformWide(e.target.checked)
                           }
-                          className="rounded border-slate-300 text-teal-700 focus:ring-teal-700"
+                          className="h-4 w-4 rounded border-slate-300 text-teal-800 focus:ring-teal-700"
                         />
                         Platform-wide (All Clinics)
                       </label>
@@ -475,20 +575,20 @@ export function KnowledgeStudio({
           {/* Indexed Documents List */}
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-3">
-              <h2 className="font-serif-editorial text-lg font-semibold text-slate-900">
+              <h2 className={`${serif} text-lg font-semibold text-slate-900`}>
                 Indexed Knowledge Base
               </h2>
-              <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                {docs.length} document{docs.length !== 1 ? "s" : ""}
+              <span className="inline-flex items-center rounded-full border border-slate-200 bg-white px-2.5 py-0.5 font-mono text-xs font-semibold text-slate-600">
+                {visibleDocs.length} doc{visibleDocs.length !== 1 ? "s" : ""}
               </span>
             </div>
 
-            {docs.length === 0 ? (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50/60 px-6 py-10 text-center">
+            {visibleDocs.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-10 text-center">
                 <p className="text-sm font-medium text-slate-700">
                   No protocols indexed yet
                 </p>
-                <p className="mt-1 text-sm text-slate-500">
+                <p className="mt-1 text-xs text-slate-500">
                   {canManageDocs
                     ? "Use the form above to publish your first clinical protocol."
                     : "Ask your Clinic Administrator to publish approved guidelines."}
@@ -496,7 +596,7 @@ export function KnowledgeStudio({
               </div>
             ) : (
               <div className="space-y-3">
-                {docs.map((doc) => (
+                {visibleDocs.map((doc) => (
                   <div
                     key={doc.id}
                     className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
@@ -507,8 +607,9 @@ export function KnowledgeStudio({
                           {doc.title}
                         </h3>
                         <p className="mt-0.5 text-xs text-slate-500">
-                          {doc.source || "Internal SOP"} · {doc.chunkCount}{" "}
-                          chunks ·{" "}
+                          {doc.source || "Internal SOP"} •{" "}
+                          <span className="font-mono">{doc.chunkCount}</span>{" "}
+                          chunks •{" "}
                           {doc.isPlatformWide ? "Platform-Wide" : "Clinic SOP"}
                         </p>
                       </div>
@@ -516,8 +617,8 @@ export function KnowledgeStudio({
                       <span
                         className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
                           doc.approved
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-amber-100 text-amber-800"
+                            ? "bg-teal-50 text-teal-800 ring-1 ring-teal-200"
+                            : "bg-amber-50 text-amber-900 ring-1 ring-amber-200"
                         }`}
                       >
                         {doc.approved ? "APPROVED" : "DRAFT"}
@@ -532,7 +633,7 @@ export function KnowledgeStudio({
                           onClick={() =>
                             handleToggleApproval(doc.id, !doc.approved)
                           }
-                          className="text-xs font-semibold text-teal-700 hover:text-teal-800 hover:underline disabled:opacity-50"
+                          className="text-xs font-semibold text-teal-800 hover:text-teal-900 hover:underline disabled:opacity-50"
                         >
                           {doc.approved ? "Unapprove" : "Approve"}
                         </button>
@@ -540,7 +641,7 @@ export function KnowledgeStudio({
                           type="button"
                           disabled={busyDocId === doc.id}
                           onClick={() => handleArchive(doc.id)}
-                          className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:underline disabled:opacity-50"
+                          className="text-xs font-semibold text-rose-700 hover:text-rose-800 hover:underline disabled:opacity-50"
                         >
                           Archive
                         </button>

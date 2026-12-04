@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/landing/Icon";
 import { fetchSlotsAction, bookAppointmentAction } from "./actions";
@@ -15,10 +15,12 @@ type DoctorProps = {
     slotMinutes: number;
     qualification: string | null;
     experienceYears: number | null;
-    clinic: { name: string; city: string | null };
+    clinic: { name: string; city: string | null; timezone?: string | null };
     specialization: { name: string };
     user?: { name: string } | null;
   };
+  initialDate?: string;
+  initialSlots?: AvailableSlot[];
 };
 
 type ConfirmationDetails = {
@@ -27,10 +29,30 @@ type ConfirmationDetails = {
   reason: string;
 };
 
-export function DoctorBookingCard({ doctor }: DoctorProps) {
-  const todayStr = new Date().toISOString().slice(0, 10);
+function getLocalToday(timeZone = "Asia/Karachi"): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
+export function DoctorBookingCard({
+  doctor,
+  initialDate,
+  initialSlots,
+}: DoctorProps) {
+  const todayStr =
+    initialDate ?? getLocalToday(doctor.clinic.timezone || "Asia/Karachi");
+
+  const slotCacheRef = useRef<Record<string, AvailableSlot[]>>(
+    initialSlots ? { [todayStr]: initialSlots } : {}
+  );
+
   const [selectedDate, setSelectedDate] = useState(todayStr);
-  const [slots, setSlots] = useState<AvailableSlot[]>([]);
+  const [slots, setSlots] = useState<AvailableSlot[]>(initialSlots ?? []);
+  const [hasCheckedSlots, setHasCheckedSlots] = useState(Boolean(initialSlots));
   const [selectedSlot, setSelectedSlot] = useState<AvailableSlot | null>(null);
   const [reason, setReason] = useState("");
   const [loadingSlots, setLoadingSlots] = useState(false);
@@ -38,15 +60,25 @@ export function DoctorBookingCard({ doctor }: DoctorProps) {
   const [message, setMessage] = useState<{ text: string; isError: boolean } | null>(null);
   const [bookingConfirmation, setBookingConfirmation] = useState<ConfirmationDetails | null>(null);
 
-  async function handleLoadSlots(date: string) {
+  async function handleLoadSlots(date: string, forceRefresh = false) {
+    if (!date) return;
     setSelectedDate(date);
     setSelectedSlot(null);
-    setLoadingSlots(true);
     setMessage(null);
 
+    if (!forceRefresh && slotCacheRef.current[date]) {
+      setSlots(slotCacheRef.current[date]);
+      setHasCheckedSlots(true);
+      return;
+    }
+
+    setLoadingSlots(true);
     const res = await fetchSlotsAction(doctor.id, date);
     setLoadingSlots(false);
+    setHasCheckedSlots(true);
+
     if (res.success && res.slots) {
+      slotCacheRef.current[date] = res.slots;
       setSlots(res.slots);
     } else {
       setMessage({ text: res.error ?? "Could not load slots", isError: true });
@@ -54,28 +86,36 @@ export function DoctorBookingCard({ doctor }: DoctorProps) {
   }
 
   async function handleBook() {
-    if (!selectedSlot || !reason.trim()) return;
+    if (!selectedSlot || !reason.trim() || submitting) return;
     setSubmitting(true);
     setMessage(null);
 
+    const startsAtIso =
+      selectedSlot.startsAt instanceof Date
+        ? selectedSlot.startsAt.toISOString()
+        : new Date(selectedSlot.startsAt).toISOString();
+
     const res = await bookAppointmentAction({
       doctorId: doctor.id,
-      startsAt: selectedSlot.startsAt.toISOString(),
-      reason,
+      startsAt: startsAtIso,
+      reason: reason.trim(),
     });
 
     setSubmitting(false);
 
     if (res.success) {
+      delete slotCacheRef.current[selectedDate];
       setBookingConfirmation({
         date: selectedDate,
         time: selectedSlot.formattedTime,
-        reason: reason,
+        reason: reason.trim(),
       });
       setSelectedSlot(null);
       setReason("");
       setSlots([]);
+      setHasCheckedSlots(false);
     } else {
+      delete slotCacheRef.current[selectedDate];
       const errText =
         res.error === "SLOT_ALREADY_BOOKED"
           ? "This slot was just taken by another patient. Please pick another."
@@ -88,8 +128,12 @@ export function DoctorBookingCard({ doctor }: DoctorProps) {
 
   function handleReset() {
     setBookingConfirmation(null);
-    handleLoadSlots(selectedDate);
+    handleLoadSlots(selectedDate, true);
   }
+
+  const selectedTimeMs = selectedSlot
+    ? new Date(selectedSlot.startsAt).getTime()
+    : null;
 
   return (
     <article className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:border-teal-300 hover:shadow-md">
@@ -132,7 +176,7 @@ export function DoctorBookingCard({ doctor }: DoctorProps) {
                 Consultation Fee
               </p>
               <p className="mt-0.5 font-mono text-sm font-semibold text-slate-900">
-                PKR {(doctor.fee ?? 0).toLocaleString()}
+                PKR {(doctor.fee ?? 0).toLocaleString("en-PK")}
               </p>
             </div>
             <div className="px-3.5">
@@ -185,11 +229,13 @@ export function DoctorBookingCard({ doctor }: DoctorProps) {
             <div className="flex flex-col gap-2 pt-1 sm:flex-row">
               <Link
                 href="/dashboard"
+                prefetch={true}
                 className="flex-1 rounded-lg bg-teal-800 py-2.5 text-center text-xs font-semibold text-white shadow-sm transition-colors hover:bg-teal-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
               >
                 View in Dashboard
               </Link>
               <button
+                type="button"
                 onClick={handleReset}
                 className="rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
               >
@@ -215,16 +261,17 @@ export function DoctorBookingCard({ doctor }: DoctorProps) {
 
               <div className="sm:col-span-5">
                 <button
-                  onClick={() => handleLoadSlots(selectedDate)}
+                  type="button"
+                  onClick={() => handleLoadSlots(selectedDate, true)}
                   disabled={loadingSlots}
                   className="w-full rounded-lg border border-teal-200 bg-teal-50 px-3 py-2.5 text-xs font-semibold text-teal-800 transition-colors hover:bg-teal-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 disabled:opacity-50"
                 >
-                  {loadingSlots ? "Checking..." : "Check Slots"}
+                  {loadingSlots ? "Checking..." : "Refresh Slots"}
                 </button>
               </div>
             </div>
 
-            {slots.length > 0 && (
+            {slots.length > 0 ? (
               <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-semibold text-slate-700">
@@ -236,10 +283,12 @@ export function DoctorBookingCard({ doctor }: DoctorProps) {
                 </div>
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   {slots.map((s) => {
-                    const isSelected = selectedSlot?.startsAt === s.startsAt;
+                    const slotTimeMs = new Date(s.startsAt).getTime();
+                    const isSelected = selectedTimeMs === slotTimeMs;
                     return (
                       <button
-                        key={s.startsAt.toString()}
+                        type="button"
+                        key={slotTimeMs}
                         onClick={() => setSelectedSlot(s)}
                         className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 ${
                           isSelected
@@ -253,6 +302,13 @@ export function DoctorBookingCard({ doctor }: DoctorProps) {
                   })}
                 </div>
               </div>
+            ) : (
+              hasCheckedSlots &&
+              !loadingSlots && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-3 text-xs text-slate-500">
+                  No open slots on <span className="font-mono font-medium text-slate-700">{selectedDate}</span>. Try selecting another date.
+                </div>
+              )
             )}
 
             {selectedSlot && (
@@ -266,10 +322,17 @@ export function DoctorBookingCard({ doctor }: DoctorProps) {
                     placeholder="e.g., Routine checkup, fever..."
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleBook();
+                      }
+                    }}
                     className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 transition-colors focus:border-teal-700 focus:outline-none focus:ring-2 focus:ring-teal-700/20"
                   />
                 </div>
                 <button
+                  type="button"
                   onClick={handleBook}
                   disabled={submitting || !reason.trim()}
                   className="w-full rounded-lg bg-teal-800 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Icon } from "@/components/landing/Icon";
 import {
   addDoctorLeaveAction,
@@ -85,6 +85,15 @@ export type SerializedPayment = {
 };
 
 type TabKey = "DOCTORS" | "BILLING" | "SETTINGS";
+
+function formatClinicDate(isoString: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date(isoString));
+}
 
 export function AdminWorkspace({
   clinic,
@@ -204,6 +213,7 @@ export function AdminWorkspace({
 
   async function handleSaveClinic(e: React.FormEvent) {
     e.preventDefault();
+    if (busyKey) return;
     setBusyKey("clinic");
     setFeedback(null);
 
@@ -232,7 +242,7 @@ export function AdminWorkspace({
 
   async function handleSaveDoctor(doctorId: string) {
     const cfg = docConfigs[doctorId];
-    if (!cfg) return;
+    if (!cfg || busyKey) return;
 
     setBusyKey(`doc_${doctorId}`);
     setFeedback(null);
@@ -257,7 +267,7 @@ export function AdminWorkspace({
 
   async function handleAddShift(doctorId: string) {
     const draft = shiftDrafts[doctorId];
-    if (!draft) return;
+    if (!draft || busyKey) return;
 
     setBusyKey(`shift_${doctorId}`);
     setFeedback(null);
@@ -279,6 +289,7 @@ export function AdminWorkspace({
   }
 
   async function handleRemoveShift(shiftId: string) {
+    if (busyKey) return;
     setBusyKey(`del_shift_${shiftId}`);
     setFeedback(null);
 
@@ -297,7 +308,7 @@ export function AdminWorkspace({
 
   async function handleAddLeave(doctorId: string) {
     const draft = leaveDrafts[doctorId];
-    if (!draft?.startDate || !draft?.endDate) return;
+    if (!draft?.startDate || !draft?.endDate || busyKey) return;
 
     setBusyKey(`leave_${doctorId}`);
     setFeedback(null);
@@ -323,6 +334,7 @@ export function AdminWorkspace({
   }
 
   async function handleRemoveLeave(leaveId: string) {
+    if (busyKey) return;
     setBusyKey(`del_leave_${leaveId}`);
     setFeedback(null);
 
@@ -341,7 +353,7 @@ export function AdminWorkspace({
 
   async function handlePaymentSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedApptId) return;
+    if (!selectedApptId || busyKey) return;
 
     setBusyKey("payment");
     setFeedback(null);
@@ -370,30 +382,42 @@ export function AdminWorkspace({
     }
   }
 
-  const totalCollected = payments
-    .filter((p) => p.kind === "PAYMENT")
-    .reduce((sum, p) => sum + p.amount, 0);
-  const totalRefunded = payments
-    .filter((p) => p.kind === "REFUND")
-    .reduce((sum, p) => sum + p.amount, 0);
-  const netRevenue = totalCollected - totalRefunded;
+  const { totalCollected, totalRefunded, netRevenue } = useMemo(() => {
+    let collected = 0;
+    let refunded = 0;
+    for (const p of payments) {
+      if (p.kind === "PAYMENT") collected += p.amount;
+      else if (p.kind === "REFUND") refunded += p.amount;
+    }
+    return {
+      totalCollected: collected,
+      totalRefunded: refunded,
+      netRevenue: collected - refunded,
+    };
+  }, [payments]);
 
-  const activeDoctorsCount = doctors.filter(
-    (d) => docConfigs[d.id]?.isActive ?? d.isActive
-  ).length;
+  const activeDoctorsCount = useMemo(
+    () =>
+      doctors.filter((d) => docConfigs[d.id]?.isActive ?? d.isActive).length,
+    [doctors, docConfigs]
+  );
 
-  const filteredDoctors = doctors.filter((doc) => {
-    const isDocActive = docConfigs[doc.id]?.isActive ?? doc.isActive;
-    if (doctorStatusFilter === "ACTIVE" && !isDocActive) return false;
-    if (doctorStatusFilter === "INACTIVE" && isDocActive) return false;
-    if (!doctorQuery.trim()) return true;
-    const q = doctorQuery.toLowerCase();
-    return (
-      doc.name.toLowerCase().includes(q) ||
-      doc.specialization.toLowerCase().includes(q) ||
-      (doc.qualification ?? "").toLowerCase().includes(q)
-    );
-  });
+  const filteredDoctors = useMemo(() => {
+    const q = doctorQuery.trim().toLowerCase();
+    return doctors.filter((doc) => {
+      const isDocActive = docConfigs[doc.id]?.isActive ?? doc.isActive;
+      if (doctorStatusFilter === "ACTIVE" && !isDocActive) return false;
+      if (doctorStatusFilter === "INACTIVE" && isDocActive) return false;
+      if (!q) return true;
+      return (
+        doc.name.toLowerCase().includes(q) ||
+        doc.specialization.toLowerCase().includes(q) ||
+        (doc.qualification ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [doctors, docConfigs, doctorStatusFilter, doctorQuery]);
+
+  const effectiveTz = clinic.timezone || "Asia/Karachi";
 
   return (
     <div className="space-y-6">
@@ -1247,7 +1271,7 @@ export function AdminWorkspace({
                             {p.method}
                           </span>{" "}
                           <span className="ml-1 font-mono">
-                            {p.createdAtIso.slice(0, 10)}
+                            {formatClinicDate(p.createdAtIso, effectiveTz)}
                           </span>
                           {p.note ? ` — "${p.note}"` : ""}
                         </p>

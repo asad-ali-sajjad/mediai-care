@@ -21,26 +21,36 @@ type PageProps = {
 
 export default async function AdminPage({ searchParams }: PageProps) {
   let actor;
+  let resolvedParams: { clinicId?: string };
+
   try {
-    actor = await requireActor(["CLINIC_ADMIN", "SUPER_ADMIN"]);
+    [actor, resolvedParams] = await Promise.all([
+      requireActor(["CLINIC_ADMIN", "SUPER_ADMIN"]),
+      searchParams,
+    ]);
   } catch {
     redirect("/login");
   }
 
-  const resolvedParams = await searchParams;
-
-  const allClinics =
+  const allClinicsPromise =
     actor.role === "SUPER_ADMIN"
-      ? await db.clinic.findMany({
+      ? db.clinic.findMany({
           select: { id: true, name: true, city: true },
           orderBy: { createdAt: "asc" },
+          take: 100,
         })
-      : [];
+      : Promise.resolve([]);
 
-  const targetClinicId =
+  let targetClinicId =
     actor.role === "SUPER_ADMIN"
-      ? resolvedParams.clinicId ?? actor.clinicId ?? allClinics[0]?.id ?? null
+      ? resolvedParams.clinicId ?? actor.clinicId ?? null
       : actor.clinicId;
+
+  let allClinics: Array<{ id: string; name: string; city: string | null }> = [];
+  if (!targetClinicId && actor.role === "SUPER_ADMIN") {
+    allClinics = await allClinicsPromise;
+    targetClinicId = allClinics[0]?.id ?? null;
+  }
 
   if (!targetClinicId) {
     return (
@@ -60,49 +70,98 @@ export default async function AdminPage({ searchParams }: PageProps) {
     );
   }
 
-  const [clinicRow, doctorRows, recentAppts, paymentRows] = await Promise.all([
-    db.clinic.findUnique({ where: { id: targetClinicId } }),
-    db.doctor.findMany({
-      where: { clinicId: targetClinicId },
-      include: {
-        user: { select: { name: true } },
-        specialization: { select: { name: true } },
-        schedules: {
-          orderBy: [{ weekday: "asc" }, { startTime: "asc" }],
+  const [resolvedClinics, clinicRow, doctorRows, recentAppts, paymentRows] =
+    await Promise.all([
+      allClinicsPromise,
+      db.clinic.findUnique({
+        where: { id: targetClinicId },
+        select: {
+          id: true,
+          name: true,
+          phone: true,
+          email: true,
+          address: true,
+          city: true,
+          timezone: true,
+          currency: true,
+          cancelWindowHrs: true,
+          advanceBookingDays: true,
+          minLeadMinutes: true,
+          noShowGraceMinutes: true,
+          publicBookingEnabled: true,
         },
-        leaves: {
-          orderBy: { startDate: "desc" },
-          take: 15,
-        },
-      },
-      orderBy: [{ displayOrder: "asc" }, { createdAt: "asc" }],
-    }),
-    db.appointment.findMany({
-      where: {
-        clinicId: targetClinicId,
-        status: { not: "CANCELLED" },
-      },
-      include: {
-        patient: { select: { name: true } },
-        doctor: { include: { user: { select: { name: true } } } },
-      },
-      orderBy: { startsAt: "desc" },
-      take: 40,
-    }),
-    db.payment.findMany({
-      where: { clinicId: targetClinicId },
-      include: {
-        appointment: {
-          include: {
-            patient: { select: { name: true } },
-            doctor: { include: { user: { select: { name: true } } } },
+      }),
+      db.doctor.findMany({
+        where: { clinicId: targetClinicId },
+        select: {
+          id: true,
+          qualification: true,
+          fee: true,
+          slotMinutes: true,
+          acceptsOnline: true,
+          videoEnabled: true,
+          isActive: true,
+          user: { select: { name: true } },
+          specialization: { select: { name: true } },
+          schedules: {
+            select: {
+              id: true,
+              weekday: true,
+              startTime: true,
+              endTime: true,
+            },
+            orderBy: [{ weekday: "asc" }, { startTime: "asc" }],
+          },
+          leaves: {
+            select: {
+              id: true,
+              startDate: true,
+              endDate: true,
+              reason: true,
+            },
+            orderBy: { startDate: "desc" },
+            take: 15,
           },
         },
-      },
-      orderBy: { createdAt: "desc" },
-      take: 30,
-    }),
-  ]);
+        orderBy: [{ displayOrder: "asc" }, { createdAt: "asc" }],
+      }),
+      db.appointment.findMany({
+        where: {
+          clinicId: targetClinicId,
+          status: { not: "CANCELLED" },
+        },
+        select: {
+          id: true,
+          apptDate: true,
+          fee: true,
+          patient: { select: { name: true } },
+          doctor: { select: { user: { select: { name: true } } } },
+        },
+        orderBy: { startsAt: "desc" },
+        take: 40,
+      }),
+      db.payment.findMany({
+        where: { clinicId: targetClinicId },
+        select: {
+          id: true,
+          amount: true,
+          kind: true,
+          method: true,
+          note: true,
+          createdAt: true,
+          appointment: {
+            select: {
+              patient: { select: { name: true } },
+              doctor: { select: { user: { select: { name: true } } } },
+            },
+          },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 30,
+      }),
+    ]);
+
+  allClinics = resolvedClinics;
 
   if (!clinicRow) {
     redirect("/forbidden");
@@ -200,6 +259,7 @@ export default async function AdminPage({ searchParams }: PageProps) {
                   <Link
                     key={c.id}
                     href={`/admin?clinicId=${c.id}`}
+                    prefetch={true}
                     className={`rounded-md px-3 py-1.5 text-xs font-semibold transition-colors ${
                       c.id === clinic.id
                         ? "bg-teal-800 text-white shadow-sm"
@@ -214,6 +274,7 @@ export default async function AdminPage({ searchParams }: PageProps) {
 
             <Link
               href="/dashboard"
+              prefetch={true}
               className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
             >
               <span aria-hidden="true">←</span>

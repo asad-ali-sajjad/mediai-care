@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { requireActor } from "@/lib/session";
+import { Icon } from "@/components/landing/Icon";
 import {
   SkinStudio,
   type ClinicPatientOption,
@@ -9,6 +10,8 @@ import {
 } from "./skin-studio";
 
 export const dynamic = "force-dynamic";
+
+const serif = "font-[family-name:var(--font-serif)]";
 
 export default async function SkinAiPage() {
   let actor;
@@ -31,12 +34,27 @@ export default async function SkinAiPage() {
     }),
     db.skinAssessment.findMany({
       where: { clinicId: actor.clinicId },
-      include: {
+      select: {
+        id: true,
+        status: true,
+        riskBand: true,
+        topClass: true,
+        confidence: true,
+        entropy: true,
+        probabilities: true,
+        metadata: true,
+        qualityInfo: true,
+        latencyMs: true,
+        createdAt: true,
         patient: { select: { name: true, phone: true } },
         reviews: {
-          include: {
+          select: {
+            id: true,
+            decision: true,
+            comments: true,
+            reviewedAt: true,
             doctor: {
-              include: {
+              select: {
                 user: { select: { name: true } },
               },
             },
@@ -104,34 +122,43 @@ export default async function SkinAiPage() {
   });
 
   return (
-    <main className="mx-auto max-w-6xl space-y-8 px-6 py-8">
-      <header className="flex flex-col gap-4 border-b border-slate-200 pb-6 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <span className="text-xs font-semibold uppercase tracking-wider text-teal-700">
-            Explainable Dermatology AI
-          </span>
-          <h1 className="mt-1 font-serif-editorial text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
-            Skin-Lesion Screening & Clinician Review
-          </h1>
-          <p className="mt-1.5 text-sm text-slate-600">
-            Calibrated triage with quality gates, abstention thresholds, and
-            human-in-the-loop sign-off.
-          </p>
-        </div>
+    <div className="min-h-screen bg-slate-50 text-slate-800">
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-5">
+          <div className="space-y-1.5">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-xs font-medium text-teal-800">
+              <Icon name="eye" className="h-3.5 w-3.5" />
+              Explainable Dermatology AI
+            </span>
+            <h1
+              className={`${serif} text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl`}
+            >
+              Skin-Lesion Screening &amp; Clinician Review
+            </h1>
+            <p className="text-xs text-slate-500">
+              Calibrated triage with quality gates, abstention thresholds, and
+              human-in-the-loop sign-off.
+            </p>
+          </div>
 
-        <Link
-          href="/dashboard"
-          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
-        >
-          ← Back to Dashboard
-        </Link>
+          <Link
+            href="/dashboard"
+            prefetch={true}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
+          >
+            <span aria-hidden="true">←</span>
+            Back to Dashboard
+          </Link>
+        </div>
       </header>
 
-      <SkinStudio
-        patients={patients}
-        assessments={assessments}
-        canSignOff={actor.role === "DOCTOR"}
-      />
-    </main>
+      <main className="mx-auto max-w-6xl px-6 py-8">
+        <SkinStudio
+          patients={patients}
+          assessments={assessments}
+          canSignOff={actor.role === "DOCTOR"}
+        />
+      </main>
+    </div>
   );
 }

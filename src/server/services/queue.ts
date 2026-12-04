@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { db } from "@/lib/db";
 import { requireActor } from "@/lib/session";
 import {
@@ -7,9 +8,34 @@ import {
 import { ApptStatus, ApptSource, Role } from "@prisma/client";
 import { addMinutes } from "date-fns";
 
+function getLocalDateKey(timeZone = "Asia/Karachi", date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(date);
+}
+
+function runInBackground(task: () => Promise<unknown>) {
+  try {
+    after(async () => {
+      try {
+        await task();
+      } catch (err) {
+        console.error("[queue-background-task]", err);
+      }
+    });
+  } catch {
+    void task().catch((err) => {
+      console.error("[queue-background-task]", err);
+    });
+  }
+}
+
 /**
  * Registers a walk-in patient, generates an atomic queue token number,
- * and queues a WhatsApp token receipt.
+ * and queues a WhatsApp token receipt in the background.
  */
 export async function createWalkInToken(data: {
   doctorId: string;
@@ -22,16 +48,19 @@ export async function createWalkInToken(data: {
 
   const doctor = await db.doctor.findFirst({
     where: { id: data.doctorId, clinicId: actor.clinicId, isActive: true },
-    include: {
+    select: {
+      id: true,
+      fee: true,
+      slotMinutes: true,
       user: { select: { name: true } },
-      clinic: { select: { name: true } },
+      clinic: { select: { name: true, timezone: true } },
     },
   });
 
   if (!doctor) throw new Error("DOCTOR_NOT_FOUND");
 
   const now = new Date();
-  const todayStr = now.toISOString().slice(0, 10);
+  const todayStr = getLocalDateKey(doctor.clinic.timezone || "Asia/Karachi", now);
   const apptDate = new Date(`${todayStr}T00:00:00Z`);
 
   const result = await db.$transaction(async (tx) => {
@@ -55,7 +84,8 @@ export async function createWalkInToken(data: {
 
     // 2. Fetch or create patient record for this clinic
     let patient = await tx.patient.findFirst({
-      where: { clinicId: actor.clinicId!, phone: data.phone },
+      where: { clinicId: actor.clinicId!, phone: data.phone, deletedAt: null },
+      select: { id: true },
     });
 
     if (!patient) {
@@ -65,6 +95,7 @@ export async function createWalkInToken(data: {
           name: data.patientName,
           phone: data.phone,
         },
+        select: { id: true },
       });
     }
 
@@ -84,7 +115,8 @@ export async function createWalkInToken(data: {
         reason: data.reason || "Walk-in consultation",
         checkedInAt: now,
       },
-      include: {
+      select: {
+        id: true,
         patient: { select: { name: true, phone: true } },
         doctor: { select: { qualification: true } },
       },
@@ -93,16 +125,18 @@ export async function createWalkInToken(data: {
     return { appointment, tokenNo };
   });
 
-  // 4. Queue WhatsApp token notification (non-blocking)
-  await queueWalkInTokenNotice({
-    appointmentId: result.appointment.id,
-    clinicId: actor.clinicId,
-    clinicName: doctor.clinic.name,
-    doctorName: doctor.user.name,
-    patientName: result.appointment.patient.name,
-    patientPhone: result.appointment.patient.phone,
-    tokenNo: result.tokenNo,
-  });
+  // 4. Queue WhatsApp token notification asynchronously after response
+  runInBackground(() =>
+    queueWalkInTokenNotice({
+      appointmentId: result.appointment.id,
+      clinicId: actor.clinicId!,
+      clinicName: doctor.clinic.name,
+      doctorName: doctor.user.name,
+      patientName: result.appointment.patient.name,
+      patientPhone: result.appointment.patient.phone,
+      tokenNo: result.tokenNo,
+    })
+  );
 
   return {
     success: true,
@@ -112,7 +146,8 @@ export async function createWalkInToken(data: {
 }
 
 /**
- * Updates an appointment's queue status and notifies the patient when called to room.
+ * Updates an appointment's queue status and notifies the patient in the background
+ * when called to the consultation room.
  */
 export async function updateQueueStatus(data: {
   appointmentId: string;
@@ -126,6 +161,7 @@ export async function updateQueueStatus(data: {
 
   const appt = await db.appointment.findUnique({
     where: { id: data.appointmentId },
+    select: { id: true, clinicId: true },
   });
 
   if (!appt) throw new Error("APPOINTMENT_NOT_FOUND");
@@ -149,11 +185,16 @@ export async function updateQueueStatus(data: {
   const updated = await db.appointment.update({
     where: { id: appt.id },
     data: updateData,
-    include: {
+    select: {
+      id: true,
+      clinicId: true,
+      doctorId: true,
+      status: true,
+      tokenNo: true,
       patient: { select: { name: true, phone: true } },
       clinic: { select: { name: true } },
       doctor: {
-        include: {
+        select: {
           user: { select: { name: true } },
         },
       },
@@ -161,15 +202,17 @@ export async function updateQueueStatus(data: {
   });
 
   if (data.status === ApptStatus.IN_PROGRESS) {
-    await queueTurnCalledNotice({
-      appointmentId: updated.id,
-      clinicId: updated.clinicId,
-      clinicName: updated.clinic.name,
-      doctorName: updated.doctor.user.name,
-      patientName: updated.patient.name,
-      patientPhone: updated.patient.phone,
-      tokenNo: updated.tokenNo,
-    });
+    runInBackground(() =>
+      queueTurnCalledNotice({
+        appointmentId: updated.id,
+        clinicId: updated.clinicId,
+        clinicName: updated.clinic.name,
+        doctorName: updated.doctor.user.name,
+        patientName: updated.patient.name,
+        patientPhone: updated.patient.phone,
+        tokenNo: updated.tokenNo,
+      })
+    );
   }
 
   return { success: true, appointment: updated };

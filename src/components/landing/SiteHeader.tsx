@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
 
 const links = [
@@ -14,13 +14,22 @@ const links = [
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
 
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
         {/* Header Logo */}
         <Link
           href="/"
-          className="group flex items-center gap-2.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 rounded-lg"
+          className="group flex items-center gap-2.5 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
         >
           <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-teal-800 text-white shadow-sm transition-colors group-hover:bg-teal-900">
             <svg
@@ -59,12 +68,14 @@ export function SiteHeader() {
           ))}
           <Link
             href="/login"
+            prefetch={true}
             className="ml-2 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700"
           >
             Sign in
           </Link>
           <Link
             href="/doctors"
+            prefetch={true}
             className="ml-1.5 rounded-lg bg-teal-800 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-teal-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
           >
             Book appointment
@@ -106,6 +117,7 @@ export function SiteHeader() {
             <li className="pt-2">
               <Link
                 href="/login"
+                prefetch={true}
                 onClick={() => setOpen(false)}
                 className="block rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-center text-sm font-semibold text-slate-700 hover:bg-slate-100"
               >
@@ -115,6 +127,7 @@ export function SiteHeader() {
             <li className="pt-1.5">
               <Link
                 href="/doctors"
+                prefetch={true}
                 onClick={() => setOpen(false)}
                 className="block rounded-lg bg-teal-800 px-4 py-2.5 text-center text-sm font-semibold text-white hover:bg-teal-900"
               >

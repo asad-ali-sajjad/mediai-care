@@ -14,31 +14,55 @@ type PageProps = {
 };
 
 export default async function DoctorConsultPage({ params }: PageProps) {
-  const { appointmentId } = await params;
-
   let actor;
+  let resolvedParams: { appointmentId: string };
+
   try {
-    actor = await requireActor(["DOCTOR"]);
+    [actor, resolvedParams] = await Promise.all([
+      requireActor(["DOCTOR"]),
+      params,
+    ]);
   } catch {
     redirect("/login");
   }
 
-  const doctor = await db.doctor.findUnique({
-    where: { userId: actor.id },
-    select: { id: true, clinicId: true },
-  });
+  const { appointmentId } = resolvedParams;
+
+  const [doctor, appt] = await Promise.all([
+    db.doctor.findUnique({
+      where: { userId: actor.id },
+      select: { id: true, clinicId: true },
+    }),
+    db.appointment.findUnique({
+      where: { id: appointmentId },
+      select: {
+        id: true,
+        doctorId: true,
+        clinicId: true,
+        patientId: true,
+        status: true,
+        reason: true,
+        patient: {
+          select: {
+            name: true,
+            phone: true,
+          },
+        },
+        visit: {
+          select: {
+            diagnosisText: true,
+            notes: true,
+            advice: true,
+            vitals: true,
+          },
+        },
+      },
+    }),
+  ]);
 
   if (!doctor) {
     redirect("/forbidden");
   }
-
-  const appt = await db.appointment.findUnique({
-    where: { id: appointmentId },
-    include: {
-      patient: true,
-      visit: true,
-    },
-  });
 
   if (!appt || appt.doctorId !== doctor.id || appt.clinicId !== doctor.clinicId) {
     notFound();
@@ -51,6 +75,12 @@ export default async function DoctorConsultPage({ params }: PageProps) {
         clinicId: doctor.clinicId,
         appointmentId: { not: appt.id },
       },
+      select: {
+        id: true,
+        diagnosisText: true,
+        advice: true,
+        createdAt: true,
+      },
       orderBy: { createdAt: "desc" },
       take: 5,
     }),
@@ -60,7 +90,15 @@ export default async function DoctorConsultPage({ params }: PageProps) {
         clinicId: doctor.clinicId,
         deletedAt: null,
       },
+      select: {
+        id: true,
+        fileName: true,
+        type: true,
+        sizeBytes: true,
+        createdAt: true,
+      },
       orderBy: { createdAt: "desc" },
+      take: 30,
     }),
   ]);
 
@@ -83,7 +121,7 @@ export default async function DoctorConsultPage({ params }: PageProps) {
                 Clinical Consultation Room
               </span>
               <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                Status: {appt.status}
+                Status: {appt.status.replace("_", " ")}
               </span>
             </div>
 
@@ -94,16 +132,22 @@ export default async function DoctorConsultPage({ params }: PageProps) {
             </h1>
 
             <p className="flex items-center gap-3 text-xs text-slate-500">
-              <span>Phone: {appt.patient.phone}</span>
+              <span>
+                Phone: <span className="font-mono">{appt.patient.phone}</span>
+              </span>
               <span aria-hidden="true" className="text-slate-300">
                 •
               </span>
-              <span>Appointment ID: {appt.id.slice(0, 8)}</span>
+              <span>
+                Appointment ID:{" "}
+                <span className="font-mono">{appt.id.slice(0, 8)}</span>
+              </span>
             </p>
           </div>
 
           <Link
             href="/dashboard"
+            prefetch={true}
             className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
           >
             <span aria-hidden="true">←</span>
@@ -156,7 +200,7 @@ export default async function DoctorConsultPage({ params }: PageProps) {
                     </p>
                   </div>
                 </div>
-                <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-800">
+                <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 font-mono text-xs font-semibold text-teal-800">
                   {pastVisits.length}
                 </span>
               </div>

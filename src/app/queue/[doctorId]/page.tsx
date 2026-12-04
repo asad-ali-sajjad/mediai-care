@@ -1,12 +1,24 @@
 import { notFound } from "next/navigation";
 import { db } from "@/lib/db";
+import { Icon } from "@/components/landing/Icon";
 import { AutoRefresh } from "./auto-refresh";
 
 export const dynamic = "force-dynamic";
 
+const serif = "font-[family-name:var(--font-serif)]";
+
 type PageProps = {
   params: Promise<{ doctorId: string }>;
 };
+
+function getLocalDateKey(timeZone = "Asia/Karachi"): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
 
 function maskPatientName(fullName: string): string {
   const parts = fullName.trim().split(/\s+/);
@@ -19,9 +31,11 @@ export default async function LiveQueuePage({ params }: PageProps) {
 
   const doctor = await db.doctor.findUnique({
     where: { id: doctorId },
-    include: {
+    select: {
+      id: true,
+      isActive: true,
       user: { select: { name: true } },
-      clinic: { select: { name: true, city: true } },
+      clinic: { select: { name: true, city: true, timezone: true } },
       specialization: { select: { name: true } },
     },
   });
@@ -30,7 +44,7 @@ export default async function LiveQueuePage({ params }: PageProps) {
     notFound();
   }
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = getLocalDateKey(doctor.clinic.timezone || "Asia/Karachi");
   const todayDate = new Date(`${todayStr}T00:00:00Z`);
 
   const queue = await db.appointment.findMany({
@@ -39,10 +53,15 @@ export default async function LiveQueuePage({ params }: PageProps) {
       apptDate: todayDate,
       status: { in: ["IN_PROGRESS", "CHECKED_IN", "BOOKED"] },
     },
-    include: {
+    select: {
+      id: true,
+      status: true,
+      source: true,
+      tokenNo: true,
       patient: { select: { name: true } },
     },
     orderBy: [{ tokenNo: "asc" }, { startsAt: "asc" }],
+    take: 50,
   });
 
   const nowServing = queue.find((a) => a.status === "IN_PROGRESS") ?? null;
@@ -52,15 +71,18 @@ export default async function LiveQueuePage({ params }: PageProps) {
     <main className="min-h-screen bg-slate-950 p-6 text-white md:p-10">
       <div className="mx-auto max-w-5xl space-y-8">
         {/* Top Clinic & Doctor Banner */}
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/80 p-6">
+        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/90 p-6">
           <div>
-            <p className="text-xs font-bold uppercase tracking-widest text-indigo-400">
-              {doctor.clinic.name} • {doctor.clinic.city}
+            <p className="text-xs font-semibold uppercase tracking-widest text-teal-400">
+              {doctor.clinic.name}
+              {doctor.clinic.city ? ` • ${doctor.clinic.city}` : ""}
             </p>
-            <h1 className="mt-1 text-2xl font-bold md:text-3xl">
+            <h1 className={`${serif} mt-1.5 text-2xl font-semibold md:text-3xl`}>
               {doctor.user.name}
             </h1>
-            <p className="text-sm text-slate-400">{doctor.specialization.name}</p>
+            <p className="mt-0.5 text-sm text-slate-400">
+              {doctor.specialization.name}
+            </p>
           </div>
 
           <AutoRefresh intervalSeconds={15} />
@@ -69,20 +91,21 @@ export default async function LiveQueuePage({ params }: PageProps) {
         {/* Main Display Cards */}
         <div className="grid gap-6 lg:grid-cols-12">
           {/* Now Serving Hero Card */}
-          <section className="flex flex-col justify-between rounded-2xl border-2 border-amber-500/60 bg-gradient-to-br from-amber-500/20 to-slate-900 p-8 lg:col-span-6">
+          <section className="flex flex-col justify-between rounded-2xl border-2 border-amber-500/60 bg-gradient-to-br from-amber-500/15 to-slate-900 p-8 lg:col-span-6">
             <div>
-              <span className="inline-block rounded-md bg-amber-500 px-3 py-1 text-xs font-extrabold uppercase tracking-wider text-slate-950">
-                🔔 Now Serving
+              <span className="inline-flex items-center gap-1.5 rounded-md bg-amber-500 px-3 py-1 text-xs font-bold uppercase tracking-wider text-slate-950">
+                <Icon name="pulse" className="h-3.5 w-3.5" />
+                Now Serving
               </span>
 
               {nowServing ? (
                 <div className="mt-8 space-y-3">
-                  <div className="text-6xl font-black tracking-tight text-amber-400 md:text-7xl">
+                  <div className="font-mono text-6xl font-bold tracking-tight text-amber-400 md:text-7xl">
                     {nowServing.tokenNo !== null
                       ? `#${nowServing.tokenNo}`
                       : "APPT"}
                   </div>
-                  <p className="text-2xl font-bold text-white md:text-3xl">
+                  <p className={`${serif} text-2xl font-semibold text-white md:text-3xl`}>
                     {maskPatientName(nowServing.patient.name)}
                   </p>
                   <p className="text-sm text-slate-300">
@@ -91,7 +114,7 @@ export default async function LiveQueuePage({ params }: PageProps) {
                 </div>
               ) : (
                 <div className="mt-10 space-y-2">
-                  <p className="text-3xl font-bold text-slate-300">
+                  <p className={`${serif} text-3xl font-semibold text-slate-200`}>
                     Room Available
                   </p>
                   <p className="text-sm text-slate-400">
@@ -101,16 +124,18 @@ export default async function LiveQueuePage({ params }: PageProps) {
               )}
             </div>
 
-            <div className="mt-8 border-t border-slate-800 pt-4 text-xs text-slate-400">
-              📅 Queue Date: {todayStr}
+            <div className="mt-8 flex items-center gap-2 border-t border-slate-800 pt-4 font-mono text-xs text-slate-400">
+              <Icon name="calendar" className="h-3.5 w-3.5 text-teal-400" />
+              <span>Queue Date: {todayStr}</span>
             </div>
           </section>
 
           {/* Up Next Stacked Queue Cards */}
-          <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 lg:col-span-6">
+          <section className="rounded-2xl border border-slate-800 bg-slate-900/70 p-6 lg:col-span-6">
             <div className="flex items-center justify-between border-b border-slate-800 pb-4">
-              <h2 className="text-lg font-bold text-white">
-                ⏳ Up Next ({upNext.length})
+              <h2 className="flex items-center gap-2 text-lg font-semibold text-white">
+                <Icon name="clock" className="h-4 w-4 text-teal-400" />
+                <span>Up Next ({upNext.length})</span>
               </h2>
               <span className="text-xs text-slate-400">In Order of Turn</span>
             </div>
@@ -127,11 +152,11 @@ export default async function LiveQueuePage({ params }: PageProps) {
                     className="flex items-center justify-between rounded-xl border border-slate-800 bg-slate-900 p-4"
                   >
                     <div className="flex items-center gap-4">
-                      <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-600/20 text-base font-extrabold text-indigo-400">
+                      <span className="flex h-11 w-11 items-center justify-center rounded-xl border border-teal-500/30 bg-teal-950 font-mono text-base font-bold text-teal-300">
                         {item.tokenNo !== null ? `#${item.tokenNo}` : `#${idx + 1}`}
                       </span>
                       <div>
-                        <p className="font-bold text-white">
+                        <p className="font-semibold text-white">
                           {maskPatientName(item.patient.name)}
                         </p>
                         <p className="text-xs text-slate-400">
@@ -145,7 +170,7 @@ export default async function LiveQueuePage({ params }: PageProps) {
                     <span
                       className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
                         item.status === "CHECKED_IN"
-                          ? "bg-emerald-500/20 text-emerald-300"
+                          ? "bg-teal-500/20 text-teal-300"
                           : "bg-slate-800 text-slate-300"
                       }`}
                     >

@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Icon } from "@/components/landing/Icon";
 import { registerWalkInAction, changeQueueStatusAction } from "./actions";
 
@@ -43,6 +44,7 @@ export function ReceptionBoard({
   doctors: ReceptionDoctor[];
   appointments: ReceptionAppt[];
 }) {
+  const router = useRouter();
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>(
     doctors[0]?.id ?? ""
   );
@@ -52,14 +54,52 @@ export function ReceptionBoard({
   const [reason, setReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+  const [optimisticStatuses, setOptimisticStatuses] = useState<
+    Record<string, QueueStatus>
+  >({});
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
 
+  // Sync fresh server props and clear superseded optimistic overrides
+  useEffect(() => {
+    setOptimisticStatuses((prev) => {
+      if (Object.keys(prev).length === 0) return prev;
+      const next: Record<string, QueueStatus> = {};
+      for (const appt of appointments) {
+        if (prev[appt.id] && prev[appt.id] !== appt.status) {
+          next[appt.id] = prev[appt.id];
+        }
+      }
+      return next;
+    });
+  }, [appointments]);
+
+  // Visibility-aware background refresh for live online bookings
+  useEffect(() => {
+    const interval = setInterval(() => {
+      if (document.visibilityState === "visible") {
+        router.refresh();
+      }
+    }, 15000);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        router.refresh();
+      }
+    };
+
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [router]);
+
   async function handleWalkInSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedDoctorId) return;
+    if (!selectedDoctorId || submitting) return;
 
     setSubmitting(true);
     setFeedback(null);
@@ -91,18 +131,29 @@ export function ReceptionBoard({
     status: Exclude<QueueStatus, "BOOKED">
   ) {
     setUpdatingId(appointmentId);
+    setOptimisticStatuses((prev) => ({ ...prev, [appointmentId]: status }));
+
     const res = await changeQueueStatusAction({ appointmentId, status });
     setUpdatingId(null);
 
     if (!res.success) {
+      setOptimisticStatuses((prev) => {
+        const copy = { ...prev };
+        delete copy[appointmentId];
+        return copy;
+      });
       setFeedback({ type: "error", text: res.error });
     }
   }
 
-  const visibleAppointments =
-    filterDoctorId === "ALL"
-      ? appointments
-      : appointments.filter((a) => a.doctorId === filterDoctorId);
+  const visibleAppointments = useMemo(() => {
+    const merged = appointments.map((a) => ({
+      ...a,
+      status: optimisticStatuses[a.id] ?? a.status,
+    }));
+    if (filterDoctorId === "ALL") return merged;
+    return merged.filter((a) => a.doctorId === filterDoctorId);
+  }, [appointments, optimisticStatuses, filterDoctorId]);
 
   return (
     <div className="grid items-start gap-8 lg:grid-cols-12">
@@ -351,6 +402,7 @@ export function ReceptionBoard({
                   <div className="flex flex-wrap items-center gap-2">
                     {appt.status === "BOOKED" && (
                       <button
+                        type="button"
                         disabled={updatingId === appt.id}
                         onClick={() =>
                           handleStatusChange(appt.id, "CHECKED_IN")
@@ -363,6 +415,7 @@ export function ReceptionBoard({
 
                     {appt.status === "CHECKED_IN" && (
                       <button
+                        type="button"
                         disabled={updatingId === appt.id}
                         onClick={() =>
                           handleStatusChange(appt.id, "IN_PROGRESS")
@@ -375,6 +428,7 @@ export function ReceptionBoard({
 
                     {appt.status === "IN_PROGRESS" && (
                       <button
+                        type="button"
                         disabled={updatingId === appt.id}
                         onClick={() =>
                           handleStatusChange(appt.id, "COMPLETED")
@@ -388,6 +442,7 @@ export function ReceptionBoard({
                     {(appt.status === "BOOKED" ||
                       appt.status === "CHECKED_IN") && (
                       <button
+                        type="button"
                         disabled={updatingId === appt.id}
                         onClick={() => handleStatusChange(appt.id, "NO_SHOW")}
                         className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 font-semibold text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 disabled:opacity-50"

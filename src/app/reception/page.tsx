@@ -14,6 +14,15 @@ export const dynamic = "force-dynamic";
 
 const serif = "font-[family-name:var(--font-serif)]";
 
+function getLocalDateKey(timeZone = "Asia/Karachi"): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 export default async function ReceptionPage() {
   let actor;
   try {
@@ -40,36 +49,48 @@ export default async function ReceptionPage() {
     );
   }
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const clinic = await db.clinic.findUnique({
+    where: { id: actor.clinicId },
+    select: { name: true, city: true, timezone: true },
+  });
+
+  const tz = clinic?.timezone || "Asia/Karachi";
+  const todayStr = getLocalDateKey(tz);
   const todayDate = new Date(`${todayStr}T00:00:00Z`);
 
-  const [clinic, rawDoctors, rawAppointments] = await Promise.all([
-    db.clinic.findUnique({
-      where: { id: actor.clinicId },
-      select: { name: true, city: true },
-    }),
+  const [rawDoctors, rawAppointments] = await Promise.all([
     db.doctor.findMany({
       where: { clinicId: actor.clinicId, isActive: true },
-      include: {
+      select: {
+        id: true,
+        fee: true,
         user: { select: { name: true } },
         specialization: { select: { name: true } },
       },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ displayOrder: "asc" }, { createdAt: "asc" }],
     }),
     db.appointment.findMany({
       where: {
         clinicId: actor.clinicId,
         apptDate: todayDate,
       },
-      include: {
+      select: {
+        id: true,
+        doctorId: true,
+        startsAt: true,
+        status: true,
+        source: true,
+        tokenNo: true,
+        reason: true,
         patient: { select: { name: true, phone: true } },
         doctor: {
-          include: {
+          select: {
             user: { select: { name: true } },
           },
         },
       },
       orderBy: [{ tokenNo: "asc" }, { startsAt: "asc" }],
+      take: 250,
     }),
   ]);
 
@@ -130,6 +151,7 @@ export default async function ReceptionPage() {
 
           <Link
             href="/dashboard"
+            prefetch={true}
             className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
           >
             <span aria-hidden="true">←</span>

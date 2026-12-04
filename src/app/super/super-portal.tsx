@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/landing/Icon";
 import {
@@ -75,10 +75,26 @@ export function SuperPortal({
   const [submitting, setSubmitting] = useState(false);
   const [sweeping, setSweeping] = useState(false);
   const [busyClinicId, setBusyClinicId] = useState<string | null>(null);
+  const [optimisticActive, setOptimisticActive] = useState<
+    Record<string, boolean>
+  >({});
   const [feedback, setFeedback] = useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
+
+  useEffect(() => {
+    setOptimisticActive((prev) => {
+      if (Object.keys(prev).length === 0) return prev;
+      const next: Record<string, boolean> = {};
+      for (const c of clinics) {
+        if (typeof prev[c.id] === "boolean" && prev[c.id] !== c.isActive) {
+          next[c.id] = prev[c.id];
+        }
+      }
+      return next;
+    });
+  }, [clinics]);
 
   function handleNameChange(nextName: string) {
     setName(nextName);
@@ -89,6 +105,7 @@ export function SuperPortal({
 
   async function handleOnboardSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     setFeedback(null);
 
@@ -131,6 +148,7 @@ export function SuperPortal({
 
   async function handleToggleClinic(clinicId: string, nextActive: boolean) {
     setBusyClinicId(clinicId);
+    setOptimisticActive((prev) => ({ ...prev, [clinicId]: nextActive }));
     setFeedback(null);
 
     const res = await toggleClinicStatusAction({
@@ -148,11 +166,17 @@ export function SuperPortal({
           : "Clinic suspended.",
       });
     } else {
+      setOptimisticActive((prev) => {
+        const copy = { ...prev };
+        delete copy[clinicId];
+        return copy;
+      });
       setFeedback({ type: "error", text: res.error });
     }
   }
 
   async function handleManualCronSweep() {
+    if (sweeping) return;
     setSweeping(true);
     setFeedback(null);
 
@@ -169,25 +193,48 @@ export function SuperPortal({
     }
   }
 
-  const totalDoctors = clinics.reduce((sum, c) => sum + c.doctorCount, 0);
-  const totalAppointments = clinics.reduce(
-    (sum, c) => sum + c.appointmentCount,
-    0
+  const effectiveClinics = useMemo(
+    () =>
+      clinics.map((c) => ({
+        ...c,
+        isActive:
+          typeof optimisticActive[c.id] === "boolean"
+            ? optimisticActive[c.id]
+            : c.isActive,
+      })),
+    [clinics, optimisticActive]
   );
-  const activeTenantsCount = clinics.filter((c) => c.isActive).length;
 
-  const filteredClinics = clinics.filter((c) => {
-    if (tenantFilter === "ACTIVE" && !c.isActive) return false;
-    if (tenantFilter === "SUSPENDED" && c.isActive) return false;
-    if (!clinicSearch.trim()) return true;
-    const q = clinicSearch.toLowerCase();
-    return (
-      c.name.toLowerCase().includes(q) ||
-      c.slug.toLowerCase().includes(q) ||
-      (c.city ?? "").toLowerCase().includes(q) ||
-      (c.primaryAdminName ?? "").toLowerCase().includes(q)
-    );
-  });
+  const { totalDoctors, totalAppointments, activeTenantsCount } = useMemo(() => {
+    let docs = 0;
+    let appts = 0;
+    let active = 0;
+    for (const c of effectiveClinics) {
+      docs += c.doctorCount;
+      appts += c.appointmentCount;
+      if (c.isActive) active += 1;
+    }
+    return {
+      totalDoctors: docs,
+      totalAppointments: appts,
+      activeTenantsCount: active,
+    };
+  }, [effectiveClinics]);
+
+  const filteredClinics = useMemo(() => {
+    const q = clinicSearch.trim().toLowerCase();
+    return effectiveClinics.filter((c) => {
+      if (tenantFilter === "ACTIVE" && !c.isActive) return false;
+      if (tenantFilter === "SUSPENDED" && c.isActive) return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.slug.toLowerCase().includes(q) ||
+        (c.city ?? "").toLowerCase().includes(q) ||
+        (c.primaryAdminName ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [effectiveClinics, tenantFilter, clinicSearch]);
 
   return (
     <div className="space-y-6">
@@ -203,7 +250,7 @@ export function SuperPortal({
             </span>
           </div>
           <p className="mt-2 font-mono text-2xl font-bold text-slate-900">
-            {clinics.length}
+            {effectiveClinics.length}
           </p>
           <p className="mt-1 text-xs font-medium text-teal-800">
             {activeTenantsCount} active tenant
@@ -526,7 +573,7 @@ export function SuperPortal({
               </div>
             </div>
 
-            {clinics.length > 0 && (
+            {effectiveClinics.length > 0 && (
               <input
                 type="search"
                 value={clinicSearch}
@@ -537,7 +584,7 @@ export function SuperPortal({
             )}
           </div>
 
-          {clinics.length === 0 ? (
+          {effectiveClinics.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center shadow-sm">
               <p className="text-sm font-semibold text-slate-800">
                 No clinics registered yet
@@ -647,6 +694,7 @@ export function SuperPortal({
                   <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3.5">
                     <Link
                       href={`/admin?clinicId=${c.id}`}
+                      prefetch={true}
                       className="inline-flex items-center gap-1.5 rounded-lg bg-teal-800 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-teal-900 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
                     >
                       <span>Manage Clinic in /admin</span>

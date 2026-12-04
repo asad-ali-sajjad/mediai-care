@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
+import { getAvailableSlots } from "@/lib/slots";
 import { DoctorBookingCard } from "./booking-card";
 import { Icon } from "@/components/landing/Icon";
 
@@ -7,19 +8,46 @@ export const dynamic = "force-dynamic";
 
 const serif = "font-[family-name:var(--font-serif)]";
 
+function getTodayInClinicTz(timeZone = "Asia/Karachi"): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 export default async function DoctorsPage() {
   const doctors = await db.doctor.findMany({
     where: { isActive: true, acceptsOnline: true },
-    include: {
-      clinic: { select: { name: true, city: true } },
+    select: {
+      id: true,
+      fee: true,
+      slotMinutes: true,
+      qualification: true,
+      experienceYears: true,
+      user: { select: { name: true } },
+      clinic: { select: { name: true, city: true, timezone: true } },
       specialization: { select: { name: true } },
     },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ displayOrder: "asc" }, { createdAt: "desc" }],
   });
+
+  const doctorsWithInitialSlots = await Promise.all(
+    doctors.map(async (doc) => {
+      const todayStr = getTodayInClinicTz(doc.clinic.timezone || "Asia/Karachi");
+      const initialSlots = await getAvailableSlots(doc.id, todayStr).catch(() => []);
+      return {
+        doctor: doc,
+        initialDate: todayStr,
+        initialSlots,
+      };
+    })
+  );
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-800">
-      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur">
+      <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur-sm">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
           <Link href="/" className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-teal-800 text-white shadow-sm">
@@ -33,6 +61,7 @@ export default async function DoctorsPage() {
           <div className="flex items-center gap-3">
             <Link
               href="/dashboard"
+              prefetch={true}
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
             >
               Patient Dashboard
@@ -74,7 +103,7 @@ export default async function DoctorsPage() {
       </section>
 
       <main className="mx-auto max-w-6xl px-6 py-10">
-        {doctors.length === 0 ? (
+        {doctorsWithInitialSlots.length === 0 ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-14 text-center shadow-sm">
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-teal-50 text-teal-800">
               <Icon name="calendar" className="h-6 w-6" />
@@ -88,8 +117,13 @@ export default async function DoctorsPage() {
           </div>
         ) : (
           <div className="grid gap-6 md:grid-cols-2">
-            {doctors.map((doc) => (
-              <DoctorBookingCard key={doc.id} doctor={doc} />
+            {doctorsWithInitialSlots.map(({ doctor, initialDate, initialSlots }) => (
+              <DoctorBookingCard
+                key={doctor.id}
+                doctor={doctor}
+                initialDate={initialDate}
+                initialSlots={initialSlots}
+              />
             ))}
           </div>
         )}

@@ -239,7 +239,13 @@ export default async function DashboardPage() {
     const [patientAppointments, patientDocuments] = await Promise.all([
       db.appointment.findMany({
         where: { patient: { userId: user.id } },
-        include: {
+        select: {
+          id: true,
+          startsAt: true,
+          endsAt: true,
+          status: true,
+          reason: true,
+          fee: true,
           doctor: {
             select: {
               qualification: true,
@@ -263,7 +269,11 @@ export default async function DashboardPage() {
           patient: { userId: user.id },
           deletedAt: null,
         },
-        include: {
+        select: {
+          id: true,
+          fileName: true,
+          type: true,
+          createdAt: true,
           clinic: { select: { name: true } },
         },
         orderBy: { createdAt: "desc" },
@@ -287,13 +297,21 @@ export default async function DashboardPage() {
   if (user.role === "DOCTOR") {
     const doctor = await db.doctor.findFirst({
       where: { userId: user.id },
-      include: { specialization: { select: { name: true } } },
+      select: {
+        id: true,
+        specialization: { select: { name: true } },
+      },
     });
 
     const doctorAppointments = doctor
       ? await db.appointment.findMany({
           where: { doctorId: doctor.id },
-          include: {
+          select: {
+            id: true,
+            startsAt: true,
+            status: true,
+            reason: true,
+            tokenNo: true,
             patient: { select: { name: true, phone: true } },
             visit: { select: { diagnosisText: true } },
           },
@@ -341,12 +359,12 @@ export default async function DashboardPage() {
   } | null = null;
 
   if (clinic?.id && (user.role === "RECEPTIONIST" || user.role === "CLINIC_ADMIN")) {
-    const [todayQueue, activeDoctors, todayPayments] = await Promise.all([
+    const [todayQueue, activeDoctors, paymentGroups] = await Promise.all([
       db.appointment.findMany({
         where: {
           clinicId: clinic.id,
           apptDate: todayDateUtc,
-          status: { in: ["CHECKED_IN", "IN_PROGRESS", "BOOKED"] },
+          status: { in: ["CHECKED_IN", "IN_PROGRESS"] },
         },
         select: {
           status: true,
@@ -360,12 +378,13 @@ export default async function DashboardPage() {
         where: { clinicId: clinic.id, isActive: true },
       }),
       user.role === "CLINIC_ADMIN"
-        ? db.payment.findMany({
+        ? db.payment.groupBy({
+            by: ["kind"],
             where: {
               clinicId: clinic.id,
               createdAt: { gte: todayDateUtc },
             },
-            select: { amount: true, kind: true },
+            _sum: { amount: true },
           })
         : Promise.resolve([]),
     ]);
@@ -374,10 +393,10 @@ export default async function DashboardPage() {
     const inRoom = todayQueue.filter((a) => a.status === "IN_PROGRESS");
     const nextUp = waiting[0] ?? null;
 
-    const netRev = todayPayments.reduce(
-      (sum, p) => sum + (p.kind === "REFUND" ? -p.amount : p.amount),
-      0
-    );
+    const netRev = paymentGroups.reduce((sum, group) => {
+      const amount = group._sum.amount ?? 0;
+      return sum + (group.kind === "REFUND" ? -amount : amount);
+    }, 0);
 
     clinicStats = {
       waitingCount: waiting.length,
@@ -992,6 +1011,7 @@ function WorkspaceCard({
   return (
     <Link
       href={href}
+      prefetch={true}
       className={`group flex flex-col rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 ${t.hoverBorder} ${className}`}
     >
       <span className={`flex h-10 w-10 items-center justify-center rounded-lg shadow-sm ${t.solid}`}>
@@ -1031,6 +1051,7 @@ function SpotlightCard({
   return (
     <Link
       href={href}
+      prefetch={true}
       className={`group relative overflow-hidden rounded-xl p-6 text-white shadow-md transition-all hover:-translate-y-0.5 hover:shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2 sm:col-span-2 sm:p-8 ${theme.spotlightClass}`}
     >
       <div

@@ -22,7 +22,15 @@ export default async function SuperAdminPage() {
 
   const [rawClinics, notifStats] = await Promise.all([
     db.clinic.findMany({
-      include: {
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        city: true,
+        timezone: true,
+        isActive: true,
+        publicBookingEnabled: true,
+        createdAt: true,
         _count: {
           select: {
             doctors: true,
@@ -37,6 +45,7 @@ export default async function SuperAdminPage() {
         },
       },
       orderBy: { createdAt: "desc" },
+      take: 100,
     }),
     db.notification.groupBy({
       by: ["status"],
@@ -101,6 +110,7 @@ export default async function SuperAdminPage() {
 
           <Link
             href="/dashboard"
+            prefetch={true}
             className="inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-700 focus-visible:ring-offset-2"
           >
             <span aria-hidden="true">←</span>
